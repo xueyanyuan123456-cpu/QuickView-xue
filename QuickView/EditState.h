@@ -1397,6 +1397,7 @@ struct AppConfig {
     int GalleryTriggerMode = 1;         // 0=Hover Auto, 1=Hover Hotspot Delay, 2=Click Hotspot
     bool GalleryExpandOnClickOnly = true; // Require click on expand arrow to avoid accidental hover
     bool GalleryKeepVisibleOnThumbnailClick = false;
+    bool GalleryPinned = false;        // Persist the pinned (always-visible) filmstrip state
     float GalleryTriggerAreaHeight = 20.0f; // Auto hover trigger zone height in logical pixels (5 ~ 100)
     float GalleryDwellTime = 0.18f;        // Dwell time for hotspot hover / expand hotspot in seconds (0.05 ~ 2.0)
     float GalleryExitDelay = 0.80f;        // Exit dismissal delay in seconds (0.10 ~ 3.0)

@@ -229,6 +229,7 @@ private:
   bool m_gridSliderHover = false;
   bool m_gridSliderDragging = false;
   bool m_gridAutoHover = false;
+  bool m_favHover = false;
 
   // D2D Resources
   ComPtr<ID2D1SolidColorBrush> m_brushBg;

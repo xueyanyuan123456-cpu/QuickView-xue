@@ -2,6 +2,7 @@
 #include "StringUtils.h"
 #include "AsyncJob.h"
 #include "SettingsOverlay.h"
+#include "FavoritesStore.h"
 #include "SettingsSliderMath.h"
 #include "ThemeSystem.h"
 #include "ThemePalette.h"
@@ -3332,6 +3333,17 @@ void SettingsOverlay::BuildControlTab(SettingsTab& tabControl) {
                 SaveConfig();
             };
             tabControl.items.push_back(std::move(itemKeepVisible));
+
+            SettingsItem itemPinFilmstrip = { QvTr(L"Pin thumbnail strip", L"\u7f29\u7565\u56fe\u56fa\u5b9a", L"\u7e2e\u5716\u56fa\u5b9a"), OptionType::Toggle, &g_config.GalleryPinned };
+            itemPinFilmstrip.tooltipText = QvTr(L"Keep the thumbnail strip pinned; remembered across restarts.",
+                                                L"\u56fa\u5b9a\u7f29\u7565\u56fe\u6761\uff0c\u5173\u95ed\u8f6f\u4ef6\u518d\u6253\u5f00\u540e\u4ecd\u4fdd\u6301\u3002",
+                                                L"\u56fa\u5b9a\u7e2e\u5716\u689d\uff0c\u95dc\u9589\u8edf\u9ad4\u518d\u6253\u958b\u5f8c\u4ecd\u4fdd\u6301\u3002");
+            itemPinFilmstrip.onChange = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) {
+                extern void ApplyGalleryPinnedSetting();
+                ApplyGalleryPinnedSetting();
+                SaveConfig();
+            };
+            tabControl.items.push_back(std::move(itemPinFilmstrip));
 
             m_galleryExpandTriggerIndex = g_config.GalleryExpandOnClickOnly ? 0 : 1;
             SettingsItem itemExpandTrigger = {

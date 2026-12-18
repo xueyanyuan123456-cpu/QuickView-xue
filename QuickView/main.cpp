@@ -127,6 +127,7 @@ static void SetAnimTimerResolution(bool enable) {
 #include "GalleryOverlay.h"
 #include "RatingStore.h"
 #include "Toolbar.h"
+#include "FavoritesStore.h"
 #include "SettingsOverlay.h"
 #include "HelpOverlay.h"
 #include "UpdateManager.h"
@@ -179,6 +180,7 @@ void ScheduleDebouncedSuperResolution(HWND hwnd);
 constexpr UINT WM_DEFERRED_EXPLORER_SYNC = WM_APP + 27;
 // WebContentHost::kCommitMessage (WM_APP+55) — document ready, need DComp Commit
 constexpr UINT_PTR TIMER_ID_STARTUP_SHOW = 992;
+constexpr UINT_PTR TIMER_ID_RESTORE_PIN = 990;   // restore the pinned filmstrip after launch
 constexpr UINT_PTR TIMER_ID_SR_DEBOUNCE = 3001;
 constexpr UINT_PTR TIMER_ID_UPDATE_CHECK = 3002;
 constexpr UINT_PTR TIMER_ID_MARQUEE = 3003;
@@ -3719,6 +3721,79 @@ static bool BeginFolderGallery(HWND hwnd, const std::wstring& folder, bool clear
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// Favorites gallery: the navigator temporarily becomes the favorites list.
+// Esc/dismiss restores the original folder; picking a thumbnail keeps browsing
+// inside the favorites list until another image/folder is opened.
+// ---------------------------------------------------------------------------
+bool IsGalleryFavoritesActive() {
+    return GetPaneContext(PaneSlot::Primary).navigator.IsCustomList();
+}
+
+static void EnterFavoritesView(HWND hwnd) {
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    std::vector<std::wstring> favs = QuickView::Favorites::GetExisting();
+    if (favs.empty()) {
+        g_osd.Show(hwnd, QvTr(L"Favorites is empty", L"\u6536\u85cf\u5939\u662f\u7a7a\u7684", L"\u6536\u85cf\u593e\u662f\u7a7a\u7684"), false);
+        return;
+    }
+    GallerySession next = g_gallerySession;
+    if (next.intent == GalleryIntent::None) next.intent = GalleryIntent::OverlayBrowse;
+    if (!next.navigatorSwitched) {
+        next.navigatorSwitched = true;
+        next.restorePath = pane.path;
+        next.restoreFolder = pane.navigator.GetWatchedDir().empty()
+            ? FolderOfImage(pane.path)
+            : pane.navigator.GetWatchedDir();
+        next.restoreNavIndex = pane.navigator.Index();
+    }
+    pane.navigator.SetCustomList(favs, pane.path, hwnd);
+    g_gallerySession = std::move(next);
+    ShowGallery(hwnd);
+}
+
+static void ExitFavoritesView(HWND hwnd) {
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    if (!pane.navigator.IsCustomList()) return;
+    if (g_gallerySession.navigatorSwitched) {
+        RestoreNavigatorToSession(hwnd, g_gallerySession);
+        g_gallerySession.navigatorSwitched = false;
+        g_gallerySession.restorePath.clear();
+        g_gallerySession.restoreFolder.clear();
+    }
+    if (pane.navigator.IsCustomList() && !pane.path.empty() && FileExists(pane.path.c_str())) {
+        pane.navigator.Initialize(pane.path, hwnd);
+    }
+    ShowGallery(hwnd);
+}
+
+// Called by the gallery's bottom bar "Favorites" button.
+void OnGalleryFavoritesButton() {
+    HWND hwnd = g_mainHwnd;
+    if (IsGalleryFavoritesActive()) ExitFavoritesView(hwnd);
+    else EnterFavoritesView(hwnd);
+    RequestRepaint(PaintLayer::All);
+}
+
+// Settings toggle / startup: apply the persisted "pin thumbnail strip" state.
+void ApplyGalleryPinnedSetting() {
+    HWND hwnd = g_mainHwnd;
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    if (g_config.GalleryPinned) {
+        g_gallery.SetPinned(true);
+        if (!pane.path.empty() && pane.navigator.Count() > 0 && g_gallery.GetMode() == GalleryMode::Hidden) {
+            ShowFilmstrip(hwnd);
+        }
+    } else {
+        g_gallery.SetPinned(false);
+        if (g_gallery.GetMode() == GalleryMode::Filmstrip) {
+            g_gallery.Close();
+            NotifyGallerySessionEnded();
+        }
+    }
+    RequestRepaint(PaintLayer::All);
+}
+
 static bool OpenPathOrDirectory(HWND hwnd, const std::wstring& path, bool clearThumbCache) {
     if (path.empty()) return false;
 
@@ -5349,6 +5424,7 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddBool(L"EdgeNavClick", cfg.EdgeNavClick);
     sec.AddInt(L"GalleryTriggerMode", cfg.GalleryTriggerMode);
     sec.AddBool(L"GalleryKeepVisibleOnThumbnailClick", cfg.GalleryKeepVisibleOnThumbnailClick);
+    sec.AddBool(L"GalleryPinned", cfg.GalleryPinned);
     sec.AddBool(L"GalleryExpandOnClickOnly", cfg.GalleryExpandOnClickOnly);
     sec.AddFloat(L"GalleryTriggerAreaHeight", cfg.GalleryTriggerAreaHeight);
     sec.AddFloat(L"GalleryDwellTime", cfg.GalleryDwellTime);
@@ -5673,6 +5749,7 @@ void LoadConfig() {
         { L"Controls", L"RightButtonDragZoom",                &AppConfig::RightButtonDragZoom,                true },
         { L"Controls", L"EdgeNavClick",                       &AppConfig::EdgeNavClick,                       true },
         { L"Controls", L"GalleryKeepVisibleOnThumbnailClick", &AppConfig::GalleryKeepVisibleOnThumbnailClick, false },
+        { L"Controls", L"GalleryPinned",                      &AppConfig::GalleryPinned,                      false },
         { L"Controls", L"GalleryExpandOnClickOnly",           &AppConfig::GalleryExpandOnClickOnly,           true },
         { L"Controls", L"LoupeEnabled",                       &AppConfig::LoupeEnabled,                       true },
         { L"Controls", L"UseFixedZoom",                       &AppConfig::UseFixedZoom,                       false },
@@ -9626,6 +9703,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, [[maybe_unused]] LPWSTR lpCm
     g_toolbar.SetExifState(g_runtime.ShowInfoPanel);
     g_toolbar.SetPinned(g_config.LockBottomToolbar); // Lock toolbar from config
     if (g_config.LockBottomToolbar) g_toolbar.SetVisible(true);
+    if (g_config.GalleryPinned) SetTimer(hwnd, TIMER_ID_RESTORE_PIN, 250, nullptr); // restore pinned filmstrip once an image is ready
     
     if (g_isBootingWithImage) {
         SetTimer(hwnd, TIMER_ID_STARTUP_SHOW, 1500, nullptr); // Safe 1500ms failsafe timeout for huge/RAW images
@@ -13124,6 +13202,20 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
         }
 
         static const UINT_PTR OSD_TIMER_ID = 994;
+
+        if (wParam == TIMER_ID_RESTORE_PIN) {
+            static int s_restoreTries = 0;
+            auto& restorePane = GetPaneContext(PaneSlot::Primary);
+            if (!g_config.GalleryPinned || g_gallery.IsPinned() || ++s_restoreTries > 240) {
+                KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
+            } else if (!restorePane.path.empty() && restorePane.navigator.Count() > 0 &&
+                       !g_slideshowState.IsActive && !IsCompareModeActive() &&
+                       g_gallery.GetMode() == GalleryMode::Hidden) {
+                KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
+                ApplyGalleryPinnedSetting();
+            }
+            return 0;
+        }
         
         if (wParam == IDT_ANIMATION) {
             auto& primaryPane = GetPaneContext(PaneSlot::Primary);
@@ -15996,6 +16088,21 @@ SKIP_EDGE_NAV:;
                 case ToolbarButtonID::Gallery:
                     HandleHotkeyAction(hwnd, HotkeyAction::ToggleGallery);
                     break;
+                case ToolbarButtonID::Favorite: {
+                    const std::wstring favPath = GetPaneContext(PaneSlot::Primary).path;
+                    if (favPath.empty() || favPath.find(L'|') != std::wstring::npos) {
+                        g_osd.Show(hwnd, QvTr(L"Images inside archives cannot be favorited", L"\u538b\u7f29\u5305\u5185\u7684\u56fe\u7247\u65e0\u6cd5\u6536\u85cf", L"\u58d3\u7e2e\u5305\u5167\u7684\u5716\u7247\u7121\u6cd5\u6536\u85cf"), false);
+                        break;
+                    }
+                    const bool nowFav = QuickView::Favorites::Toggle(favPath);
+                    g_osd.Show(hwnd, nowFav ? QvTr(L"Added to favorites", L"\u5df2\u52a0\u5165\u6536\u85cf\u5939", L"\u5df2\u52a0\u5165\u6536\u85cf\u593e")
+                                            : QvTr(L"Removed from favorites", L"\u5df2\u53d6\u6d88\u6536\u85cf", L"\u5df2\u53d6\u6d88\u6536\u85cf"), false);
+                    RECT rcFav; GetClientRect(hwnd, &rcFav);
+                    g_toolbar.UpdateLayout((float)rcFav.right, (float)rcFav.bottom);
+                    RequestRepaint(PaintLayer::Static);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    break;
+                }
                 case ToolbarButtonID::CompareToggle:
                     if (IsCompareModeActive()) {
                         AppContext::GetInstance().CompareCtrl->ExitMode(hwnd);

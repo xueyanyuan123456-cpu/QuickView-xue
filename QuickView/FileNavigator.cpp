@@ -359,6 +359,7 @@ void FileNavigator::Initialize(const std::wstring& currentPath, HWND hwnd, bool 
     StopPairVerification();
     StopDirectoryWatcher();
     m_bootDeferredHydration = false;
+    m_customList = false;
 
     // VFS State Teardown
     m_archive.reset();
@@ -587,6 +588,7 @@ void FileNavigator::InitializeForBoot(const std::wstring& currentPath, HWND hwnd
 
     StopPairVerification();
     StopDirectoryWatcher();
+    m_customList = false;
 
     m_archive.reset();
     m_archivePath.clear();
@@ -604,6 +606,36 @@ void FileNavigator::InitializeForBoot(const std::wstring& currentPath, HWND hwnd
     SeedOpenedFile(currentPath);
     m_needInitialScan = true;
     m_bootDeferredHydration = true;
+}
+
+void FileNavigator::SetCustomList(const std::vector<std::wstring>& files, const std::wstring& selectPath, HWND hwnd) {
+    if (hwnd) m_hwnd = hwnd;
+    StopPairVerification();
+    StopDirectoryWatcher();
+    m_bootDeferredHydration = false;
+    m_archive.reset();
+    m_archivePath.clear();
+    m_files.clear();
+    m_sizes.clear();
+    m_ids.clear();
+    m_pairedRaws.clear();
+    ClearExplorerCursor();
+    m_watchedDir.clear();
+    m_crossFolderMessage.clear();
+    m_hitEnd = false;
+    for (const auto& f : files) {
+        m_files.push_back(f);
+        m_sizes.push_back(QuickView::QueryFileSize(f.c_str()));
+        m_ids.push_back(ComputePathHash(f));
+    }
+    m_currentIndex = -1;
+    for (size_t i = 0; i < m_files.size(); ++i) {
+        if (_wcsicmp(m_files[i].c_str(), selectPath.c_str()) == 0) { m_currentIndex = (int)i; break; }
+    }
+    if (m_currentIndex < 0 && !m_files.empty()) m_currentIndex = 0;
+    m_playlistReady = true;
+    m_needInitialScan = false;
+    m_customList = true;
 }
 
 void FileNavigator::HydrateBootNavigator() {
@@ -645,7 +677,7 @@ std::wstring FileNavigator::Next(bool /*unused*/) {
 
     if (m_files.empty()) return L"";
 
-    if (g_runtime.NavTraverse) {
+    if (g_runtime.NavTraverse && !m_customList) {
         bool shouldTraverse = false;
         
         // Case 1: We are at the end of the current playlist
@@ -719,7 +751,7 @@ std::wstring FileNavigator::Previous(bool /*unused*/) {
 
     if (m_files.empty()) return L"";
 
-    if (g_runtime.NavTraverse) {
+    if (g_runtime.NavTraverse && !m_customList) {
         bool shouldTraverse = false;
         
         // Case 1: We are at the beginning of the current playlist

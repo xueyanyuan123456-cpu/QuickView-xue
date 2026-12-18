@@ -10,6 +10,7 @@
 #include "GeekContextMenu.h"
 #include "UIRenderer.h"
 #include "ThemePalette.h"
+#include "FavoritesStore.h"
 #include <algorithm>
 #include <cmath>
 
@@ -23,6 +24,7 @@ extern Toolbar g_toolbar;
 extern RuntimeConfig g_runtime;
 extern std::wstring& g_imagePath;
 extern void SaveConfig();
+extern void OnGalleryFavoritesButton();
 extern D2D1_SIZE_F GetVisualImageSize();
 
 
@@ -1278,6 +1280,37 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
                 D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
         
+        // --- Favorites entry (left side) ---
+        {
+            const bool favActive = (m_pNav && m_pNav->IsCustomList());
+            const bool lit = favActive || m_favHover;
+            const float favIcon = 14.0f * scale;
+            const float favX = 20.0f * scale;
+            D2D1_RECT_F favIconRect = D2D1::RectF(favX, barCenterY - favIcon / 2.0f, favX + favIcon, barCenterY + favIcon / 2.0f);
+            ID2D1SolidColorBrush* pFavBrush = nullptr;
+            if (lit) {
+                m_brushSelection->SetOpacity(opacityFinal);
+                pFavBrush = m_brushSelection.Get();
+            } else {
+                D2D1_COLOR_F favClr = isLight ? D2D1::ColorF(0.12f, 0.12f, 0.15f, 0.65f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.65f);
+                m_brushText->SetColor(favClr);
+                m_brushText->SetOpacity(opacityFinal);
+                pFavBrush = m_brushText.Get();
+            }
+            QuickView::UI::GeekIconRenderer::DrawVectorIcon(pDC, GeekIcons::StarVector, favIconRect, pFavBrush);
+            if (m_textFormatStats) {
+                const wchar_t* favLabel = QvTr(L"Favorites", L"\u6536\u85cf\u5939", L"\u6536\u85cf\u593e");
+                m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+                D2D1_RECT_F favTextRect = D2D1::RectF(favX + favIcon + 6.0f * scale, barCenterY - 8.0f * scale,
+                                                      favX + favIcon + 6.0f * scale + 100.0f * scale, barCenterY + 8.0f * scale);
+                pDC->DrawText(favLabel, (UINT32)wcslen(favLabel), m_textFormatStats.Get(), favTextRect, pFavBrush,
+                              D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+            }
+            m_brushSelection->SetOpacity(1.0f);
+            m_brushText->SetColor(txtClr);
+            m_brushText->SetOpacity(1.0f);
+        }
+
         // --- Close button ---
         float closeSize = 14.0f * scale;
         float closeX = size.width - 20.0f * scale - closeSize;
@@ -1470,6 +1503,8 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
         float pinY = 16.0f * g_uiScale;
         if (fx >= pinX && fx <= pinX + pinSize && fy >= pinY && fy <= pinY + pinSize) {
             TogglePin();
+            g_config.GalleryPinned = m_isPinned; // remember across restarts
+            SaveConfig();
             RequestRepaint(QuickView::PaintLayer::Gallery);
             return true;
         }
@@ -1516,6 +1551,15 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
         float barY = galleryH - barH;
         
         if (fy >= barY) {
+            // Favorites entry (left side of the bar)
+            {
+                const float favL = 14.0f * scale;
+                const float favR = (20.0f + 14.0f + 6.0f + 80.0f) * scale;
+                if (fx >= favL && fx <= favR && fabsf(fy - (barY + barH / 2.0f)) < 14.0f * scale) {
+                    OnGalleryFavoritesButton();
+                    return true;
+                }
+            }
             // Close button
             float closeSize = 14.0f * scale;
             float closeX = m_lastSize.width - 20.0f * scale - closeSize;
@@ -1654,6 +1698,14 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         float barY = galleryH - barH;
         float barCenterY = barY + barH / 2.0f;
         
+        // Favorites entry hover
+        {
+            const float favL = 14.0f * scale;
+            const float favR = (20.0f + 14.0f + 6.0f + 80.0f) * scale;
+            bool favHover = (fx >= favL && fx <= favR && fabsf(fy - barCenterY) < 14.0f * scale && fy >= barY);
+            if (favHover != m_favHover) { m_favHover = favHover; changed = true; }
+        }
+
         // Close button hover
         float closeSize = 14.0f * scale;
         float closeX = m_lastSize.width - 20.0f * scale - closeSize;
@@ -1709,7 +1761,8 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         }
     } else {
         // Reset hover states when not in FullGrid
-        if (m_gridCloseHover || m_gridSliderHover || m_gridAutoHover) {
+        if (m_gridCloseHover || m_gridSliderHover || m_gridAutoHover || m_favHover) {
+            m_favHover = false;
             m_gridCloseHover = false;
             m_gridSliderHover = false;
             m_gridAutoHover = false;

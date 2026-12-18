@@ -83,6 +83,17 @@ using namespace Microsoft::WRL;
 #include <limits>
 #include <cmath>
 #include <thread>
+#include <chrono>
+#include <timeapi.h>
+#pragma comment(lib, "winmm.lib")
+
+// 仅在播放动画时把系统定时器精度提高到 1ms
+static void SetAnimTimerResolution(bool enable) {
+    static bool s_enabled = false;
+    if (enable == s_enabled) return;
+    if (enable) timeBeginPeriod(1); else timeEndPeriod(1);
+    s_enabled = enable;
+}
 #include <mutex>
 #include <atomic>
 #include <dwmapi.h>
@@ -8879,6 +8890,9 @@ void SyncAnimationPlaybackTimers(HWND hwnd) {
     const auto& leftPane = GetPaneContext(PaneSlot::Left);
     const bool compare = IsCompareModeActive();
 
+    SetAnimTimerResolution(g_animPlaying && ((primaryRes.animator && primaryRes.animator->IsAnimated()) ||
+        (compare && leftPane.valid && leftPane.resource.animator && leftPane.resource.animator->IsAnimated())));
+
     if (!g_animPlaying) {
         KillTimer(hwnd, IDT_ANIMATION);
         KillTimer(hwnd, IDT_ANIMATION_LEFT);
@@ -13144,7 +13158,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
                     float speedMult = compare ? 1.0f : g_toolbar.GetAnimSpeedMult();
                     if (speedMult > 0.01f) delayMs = (uint32_t)(delayMs / speedMult);
                     if (delayMs < 1) delayMs = 1;
-                    SetTimer(hwnd, IDT_ANIMATION, delayMs, NULL);
+                    // 按绝对时间点排下一帧,扣除解码和上传耗时
+                    using Clock = std::chrono::steady_clock;
+                    static Clock::time_point s_due{};
+                    const auto now = Clock::now();
+                    const std::chrono::milliseconds interval(delayMs);
+                    s_due += interval;
+                    // 暂停、切图或严重落后时重新对齐
+                    if (s_due < now - std::chrono::milliseconds(100) || s_due > now + interval) s_due = now + interval;
+                    const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(s_due - now).count();
+                    SetTimer(hwnd, IDT_ANIMATION, wait > 1 ? static_cast<UINT>(wait) : 1u, NULL);
                     
                     if (compare) {
                         // If Left shares the same animator (e.g. SoftProof Before/After on same GIF), update Left synchronously

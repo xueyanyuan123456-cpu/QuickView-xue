@@ -1,6 +1,8 @@
 #include "AnimationDecoder.h"
 #include "MappedFile.h"
 #include <memory>
+#include <algorithm>
+#include <thread>
 
 #include <avif/avif.h>
 
@@ -29,6 +31,10 @@ public:
             m_rgb = {};
         }
         m_totalFrames = 0;
+
+        // libavif 默认 maxThreads = 1
+        const unsigned hw = std::thread::hardware_concurrency();
+        m_decoder->maxThreads = static_cast<int>((std::max)(1u, (std::min)(hw, 8u)));
 
         if (avifDecoderSetIOMemory(m_decoder, file->data(), file->size()) != AVIF_RESULT_OK) return false;
         if (avifDecoderParse(m_decoder) != AVIF_RESULT_OK) return false;
@@ -76,6 +82,7 @@ private:
         avifRGBImageSetDefaults(&m_rgb, m_decoder->image);
         m_rgb.format = AVIF_RGB_FORMAT_BGRA;
         m_rgb.depth = 8;
+        m_rgb.maxThreads = m_decoder->maxThreads;
         m_rgb.alphaPremultiplied = AVIF_TRUE;
         return avifRGBImageAllocatePixels(&m_rgb) == AVIF_RESULT_OK;
     }

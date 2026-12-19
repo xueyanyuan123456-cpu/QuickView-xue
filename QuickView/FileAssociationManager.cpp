@@ -731,7 +731,12 @@ bool IsContextMenuEntryValid(const wchar_t* shellSubKey, std::wstring_view expec
            IsCommandLineTemplateValid(regCmd, exePath);
 }
 
+// [Fork] File associations are permanently disabled: this build never writes the registry.
+// Bind default apps yourself in Windows Settings -> Apps -> Default apps.
+static constexpr bool kAssociationsDisabled = true;
+
 bool IsFileAssociationSyncNeeded(const FileAssocOptions& opts, std::wstring_view exePath) {
+    if (kAssociationsDisabled) return false;
     if (exePath.empty() || SystemInfo::IsPackagedApp()) return false;
 
     // 1. Always migrate away from legacy QuickView.Image pollution.
@@ -835,6 +840,7 @@ bool IsFileAssociationSyncNeeded(const FileAssocOptions& opts, std::wstring_view
 }
 
 bool SyncFileAssociations(const FileAssocOptions& opts, std::wstring_view exePath) {
+    if (kAssociationsDisabled) return false;
     if (SystemInfo::IsPackagedApp()) return true;
     if (exePath.empty()) return false;
 
@@ -946,6 +952,7 @@ bool SyncFileAssociations(const FileAssocOptions& opts, std::wstring_view exePat
 }
 
 void UnregisterAllAssociations() {
+    if (kAssociationsDisabled) return;
     if (SystemInfo::IsPackagedApp()) return;
     bool modified = false;
 
@@ -1067,6 +1074,7 @@ FileAssocProbeSummary ProbeFileAssociations(std::wstring_view selectedExtsCsv, s
 }
 
 bool OpenSystemDefaultAppsSettings() {
+    if (kAssociationsDisabled) return false;
     const bool isPackaged = SystemInfo::IsPackagedApp();
     if (!isPackaged && !RegHasValue(HKEY_CURRENT_USER, kRegisteredAppsKey, L"QuickView")) {
         // Ensure QuickView is registered in Capabilities before opening the Windows Default Apps page.

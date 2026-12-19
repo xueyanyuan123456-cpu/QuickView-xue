@@ -1599,10 +1599,8 @@ std::wstring GetConfigPath(bool forcePortableCheck) {
         // If forcing check (for saving), return portable path
         if (forcePortableCheck) return portablePath;
 
-        // 1. If Portable INI exists, use it.
-        if (GetFileAttributesW(portablePath.c_str()) != INVALID_FILE_ATTRIBUTES) {
-            return portablePath;
-        }
+        // [Fork] Always portable: QuickView.ini lives beside the exe (created on first save).
+        return portablePath;
     }
 
     // 2. Default to AppData (always enforced for packaged MSIX / Store apps)
@@ -5246,7 +5244,8 @@ std::condition_variable s_configExitCv;
 
 std::wstring ResolveSaveIniPath(bool portableMode) {
     const bool isPackaged = SystemInfo::IsPackagedApp();
-    if (!isPackaged && portableMode) {
+    (void)portableMode;
+    if (!isPackaged) {
         wchar_t exePath[MAX_PATH * 2]{};
         DWORD exeLen = GetModuleFileNameW(nullptr, exePath, static_cast<DWORD>(std::size(exePath)));
         std::wstring exeDir = (exeLen > 0 && exeLen < std::size(exePath)) ? std::wstring(exePath, exeLen) : std::wstring{};
@@ -5723,7 +5722,7 @@ void LoadConfig() {
 
     static constexpr IniBoolField kBoolFields[] = {
         { L"General",  L"SingleInstance",                     &AppConfig::SingleInstance,                     true },
-        { L"General",  L"CheckUpdates",                       &AppConfig::CheckUpdates,                       true },
+        { L"General",  L"CheckUpdates",                       &AppConfig::CheckUpdates,                       false },
         { L"General",  L"SortDescending",                     &AppConfig::SortDescending,                     false },
         { L"General",  L"SortArchivesByNameAscending",        &AppConfig::SortArchivesByNameAscending,        true },
         { L"General",  L"ConfirmDelete",                      &AppConfig::ConfirmDelete,                      true },
@@ -5923,7 +5922,7 @@ void LoadConfig() {
         g_config.NavTraverse = ReadIniBool(ini, L"General", L"NavTraverse", false);
     }
 
-    g_config.PortableMode = isPackaged ? false : ReadIniBool(ini, L"General", L"PortableMode", false);
+    g_config.PortableMode = isPackaged ? false : true; // [Fork] always portable
     if (isPackaged) {
         g_config.CheckUpdates = false;
     }

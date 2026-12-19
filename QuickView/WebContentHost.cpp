@@ -33,15 +33,15 @@ void SetVisualOpacitySafe(IDCompositionVisual2* visual, float opacity) {
 } // namespace
 
 std::wstring WebContentHost::GetUserDataFolder() {
-    wchar_t base[MAX_PATH] = {};
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) {
+    const std::wstring root = SystemInfo::GetLocalAppDataDir();
+    if (root.empty()) {
+        wchar_t base[MAX_PATH] = {};
         if (!GetTempPathW(MAX_PATH, base)) {
             return L"QuickView_WV2";
         }
         return std::wstring(base) + L"QuickView_WV2";
     }
-    return std::wstring(base) + L"\\QuickView\\WebView2";
+    return root + (SystemInfo::IsPackagedApp() ? L"\\QuickView\\WebView2" : L"\\WebView2");
 }
 
 std::wstring WebContentHost::BuildBlankHtml() {

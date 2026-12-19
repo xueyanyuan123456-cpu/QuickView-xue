@@ -291,6 +291,16 @@ struct SystemInfo {
     // Returns %LOCALAPPDATA% (redirected automatically to package LocalCache inside MSIX).
     static std::wstring GetLocalAppDataDir() {
 #ifdef _WIN32
+        // [Fork] Portable: keep all "local app data" (WebView2, plugin models...) beside the exe.
+        if (!IsPackagedApp()) {
+            wchar_t exe[MAX_PATH * 2]{};
+            DWORD n = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+            if (n > 0 && n < std::size(exe)) {
+                std::wstring dir(exe, n);
+                size_t p = dir.find_last_of(L"\\/");
+                if (p != std::wstring::npos) return dir.substr(0, p) + L"\\QuickView_data";
+            }
+        }
         wchar_t buf[MAX_PATH * 2]{};
         DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, static_cast<DWORD>(std::size(buf)));
         if (len > 0 && len < std::size(buf)) {

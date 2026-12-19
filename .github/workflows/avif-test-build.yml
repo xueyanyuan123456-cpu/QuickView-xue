@@ -12,6 +12,7 @@ jobs:
     runs-on: windows-2025-vs2026
     timeout-minutes: 350
     env:
+      QV_INSTANCE: xue1
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-archives
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +31,7 @@ jobs:
           cd third_party/vcpkg
           if (-not (Test-Path vcpkg.exe)) { ./bootstrap-vcpkg.bat }
       - name: Configure
-        run: cmake --preset Release-LTO -DVCPKG_MANIFEST_INSTALL=ON
+        run: cmake --preset Release-LTO -DVCPKG_MANIFEST_INSTALL=ON -DQV_INSTANCE=${{ env.QV_INSTANCE }}
       - uses: actions/cache/save@v4
         if: always()
         with:
@@ -40,6 +41,6 @@ jobs:
         run: cmake --build --preset Release-LTO
       - uses: actions/upload-artifact@v4
         with:
-          name: QuickView-x64-avif-fix
+          name: QuickView-x64-${{ env.QV_INSTANCE }}
           path: out/build/Release-LTO/QuickView.exe
           if-no-files-found: error

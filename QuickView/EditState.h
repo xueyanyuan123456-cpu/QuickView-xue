@@ -1098,7 +1098,7 @@ struct AppConfig {
     // --- General ---
     int Language = 0;                   // 0=Auto, 1=EN, 2=CN
     bool SingleInstance = false;
-    bool CheckUpdates = true;
+    bool CheckUpdates = false;   // [Fork] never auto-replace this build with upstream releases
     int UpdateChannel = 0;              // 0=Stable, 1=Pre-release
     std::wstring LastUpdateChannelCheckVer; // App version calibrated against remote channels
     bool NavLoop = true;                // Loop at limits (Global or Folder)

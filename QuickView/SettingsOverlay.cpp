@@ -2319,8 +2319,8 @@ void SettingsOverlay::BuildGeneralTab(SettingsTab& tabGeneral) {
     
 
     
-    // Portable Mode with file move logic (hidden in Microsoft Store / MSIX packages)
-    if (!SystemInfo::IsPackagedApp()) {
+    // Portable Mode toggle: removed in this fork (always portable: QuickView.ini beside the exe).
+    if (false && !SystemInfo::IsPackagedApp()) {
         SettingsItem itemPortable = { AppStrings::g.Settings_Label_Portable, OptionType::Toggle, &g_config.PortableMode };
     itemPortable.tooltipText = AppStrings::g.Settings_Tooltip_Portable;
     itemPortable.onChange = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) {
@@ -5027,6 +5027,7 @@ void SettingsOverlay::BuildFileAssocTab(SettingsTab& tabFileAssoc) {
                 }
             } else {
                 // Packaged mode hides category switch; recover index from card order if expanded/collapsed
+                if (overlay->m_fileAssocTabIdx < 0 || overlay->m_fileAssocTabIdx >= static_cast<int>(overlay->m_tabs.size())) return;
                 const auto& items = overlay->m_tabs[overlay->m_fileAssocTabIdx].items;
                 size_t catIdx = 0;
                 for (const auto& candidate : items) {
@@ -5210,12 +5211,7 @@ void SettingsOverlay::BuildAdvancedTab(SettingsTab& tabAdvanced) {
              DeleteFileW((exeDir + L"\\ai_actions.json").c_str());
          }
          
-         wchar_t appDataPath[MAX_PATH];
-         if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, appDataPath))) {
-             std::wstring appDataDir = std::wstring(appDataPath) + L"\\QuickView";
-             DeleteFileW((appDataDir + L"\\QuickView.ini").c_str());
-             DeleteFileW((appDataDir + L"\\ai_actions.json").c_str());
-         }
+         // [Fork] Never touch %APPDATA%\\QuickView (it may belong to another QuickView version).
          
          // 2. Reset In-Memory Config (Preserving UpdateChannel for desktop builds)
          int preservedUpdateChannel = g_config.UpdateChannel;
@@ -5224,7 +5220,7 @@ void SettingsOverlay::BuildAdvancedTab(SettingsTab& tabAdvanced) {
          g_config.UpdateChannel = preservedUpdateChannel;
          g_config.LastUpdateChannelCheckVer = preservedChannelCheckVer;
          if (isPackaged) {
-             g_config.PortableMode = false;
+             g_config.PortableMode = true;
              g_config.CheckUpdates = false;
          }
          s_gesturePresetIdx = 0;
@@ -5693,11 +5689,8 @@ void SettingsOverlay::BuildMenu() {
     m_tabs.push_back(std::move(tabAiActions));
 
     // --- 8. File Associations ---
-    SettingsTab tabFileAssoc;
-    m_fileAssocTabIdx = static_cast<int>(m_tabs.size());
-    BuildFileAssocTab(tabFileAssoc);
-    tabFileAssoc.isNew = true;
-    m_tabs.push_back(std::move(tabFileAssoc));
+    // [Fork] File Association tab removed (feature permanently disabled).
+    m_fileAssocTabIdx = -1;
 
     // --- 9. Advanced ---
     SettingsTab tabAdvanced;

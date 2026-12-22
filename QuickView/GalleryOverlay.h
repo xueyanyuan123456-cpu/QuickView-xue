@@ -96,6 +96,7 @@ public:
 
   // Hover queries for cursor feedback
   bool IsPinHovered() const { return m_pinHover; }
+  bool IsFavoritesHovered() const { return m_favHover; }
   bool IsBottomHintHovered() const { return m_bottomHintHover; }
   bool IsArrowLeftHovered() const { return m_arrowLeftHover; }
   bool IsArrowRightHovered() const { return m_arrowRightHover; }

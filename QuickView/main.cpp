@@ -3745,14 +3745,17 @@ static void EnterFavoritesView(HWND hwnd) {
             : pane.navigator.GetWatchedDir();
         next.restoreNavIndex = pane.navigator.Index();
     }
+    const bool fromFilmstrip = (g_gallery.GetMode() == GalleryMode::Filmstrip);
     pane.navigator.SetCustomList(favs, pane.path, hwnd);
     g_gallerySession = std::move(next);
-    ShowGallery(hwnd);
+    if (fromFilmstrip) ShowFilmstrip(hwnd);
+    else ShowGallery(hwnd);
 }
 
 static void ExitFavoritesView(HWND hwnd) {
     auto& pane = GetPaneContext(PaneSlot::Primary);
     if (!pane.navigator.IsCustomList()) return;
+    const bool fromFilmstrip = (g_gallery.GetMode() == GalleryMode::Filmstrip);
     if (g_gallerySession.navigatorSwitched) {
         RestoreNavigatorToSession(hwnd, g_gallerySession);
         g_gallerySession.navigatorSwitched = false;
@@ -3762,7 +3765,33 @@ static void ExitFavoritesView(HWND hwnd) {
     if (pane.navigator.IsCustomList() && !pane.path.empty() && FileExists(pane.path.c_str())) {
         pane.navigator.Initialize(pane.path, hwnd);
     }
-    ShowGallery(hwnd);
+    if (fromFilmstrip) ShowFilmstrip(hwnd);
+    else ShowGallery(hwnd);
+}
+
+// After toggling a favorite while browsing the favorites list, rebuild the
+// custom list immediately so the thumbnails match the stored favorites.
+// The currently displayed image is not reloaded; if it was just removed,
+// the navigator index moves to the nearest remaining favorite.
+static void RefreshFavoritesListIfActive(HWND hwnd) {
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    if (!pane.navigator.IsCustomList()) return;
+    std::vector<std::wstring> favs = QuickView::Favorites::GetExisting();
+    if (favs.empty()) {
+        ExitFavoritesView(hwnd);
+        return;
+    }
+    const int oldIndex = pane.navigator.Index();
+    const bool fromFilmstrip = (g_gallery.GetMode() == GalleryMode::Filmstrip);
+    pane.navigator.SetCustomList(favs, pane.path, hwnd);
+    const bool currentStillListed = QuickView::Favorites::Contains(pane.path);
+    if (!currentStillListed) {
+        pane.navigator.SetIndex(std::clamp(oldIndex, 0, (int)favs.size() - 1));
+    }
+    if (g_gallery.IsVisible()) {
+        if (fromFilmstrip) ShowFilmstrip(hwnd);
+        else ShowGallery(hwnd);
+    }
 }
 
 // Called by the gallery's bottom bar "Favorites" button.
@@ -3780,9 +3809,17 @@ void ApplyGalleryPinnedSetting() {
     if (g_config.GalleryPinned) {
         g_gallery.SetPinned(true);
         if (!pane.path.empty() && pane.navigator.Count() > 0 && g_gallery.GetMode() == GalleryMode::Hidden) {
+            KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
             ShowFilmstrip(hwnd);
+        } else if (pane.path.empty() || pane.navigator.Count() == 0) {
+            // No image yet: keep waiting (no time limit) until one is opened.
+            SetTimer(hwnd, TIMER_ID_RESTORE_PIN, 250, nullptr);
+        } else {
+            // Gallery already open in some mode: keep that mode, just pin it.
+            KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
         }
     } else {
+        KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
         g_gallery.SetPinned(false);
         if (g_gallery.GetMode() == GalleryMode::Filmstrip) {
             g_gallery.Close();
@@ -13203,13 +13240,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
         static const UINT_PTR OSD_TIMER_ID = 994;
 
         if (wParam == TIMER_ID_RESTORE_PIN) {
-            static int s_restoreTries = 0;
             auto& restorePane = GetPaneContext(PaneSlot::Primary);
-            if (!g_config.GalleryPinned || g_gallery.IsPinned() || ++s_restoreTries > 240) {
+            if (!g_config.GalleryPinned) {
                 KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
             } else if (!restorePane.path.empty() && restorePane.navigator.Count() > 0 &&
-                       !g_slideshowState.IsActive && !IsCompareModeActive() &&
-                       g_gallery.GetMode() == GalleryMode::Hidden) {
+                       !g_slideshowState.IsActive && !IsCompareModeActive()) {
+                // No expiry: however long the user takes to open the first
+                // image, the pinned strip still comes back.
                 KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
                 ApplyGalleryPinnedSetting();
             }
@@ -14311,7 +14348,7 @@ case WM_DESTROY: {
                   RequestRepaint(PaintLayer::Gallery);  // Only if hover changed
               }
               // Change cursor to hand when hovering Pin button, navigation arrows or bottom expand handle
-              if (g_gallery.IsPinHovered() || g_gallery.IsBottomHintHovered() || 
+              if (g_gallery.IsPinHovered() || g_gallery.IsFavoritesHovered() || g_gallery.IsBottomHintHovered() ||
                   g_gallery.IsArrowLeftHovered() || g_gallery.IsArrowRightHovered()) {
                   g_currentCursor = LoadCursor(nullptr, IDC_HAND);
               }
@@ -16093,9 +16130,14 @@ SKIP_EDGE_NAV:;
                         g_osd.Show(hwnd, QvTr(L"Images inside archives cannot be favorited", L"\u538b\u7f29\u5305\u5185\u7684\u56fe\u7247\u65e0\u6cd5\u6536\u85cf", L"\u58d3\u7e2e\u5305\u5167\u7684\u5716\u7247\u7121\u6cd5\u6536\u85cf"), false);
                         break;
                     }
-                    const bool nowFav = QuickView::Favorites::Toggle(favPath);
-                    g_osd.Show(hwnd, nowFav ? QvTr(L"Added to favorites", L"\u5df2\u52a0\u5165\u6536\u85cf\u5939", L"\u5df2\u52a0\u5165\u6536\u85cf\u593e")
-                                            : QvTr(L"Removed from favorites", L"\u5df2\u53d6\u6d88\u6536\u85cf", L"\u5df2\u53d6\u6d88\u6536\u85cf"), false);
+                    const int favResult = QuickView::Favorites::Toggle(favPath);
+                    if (favResult < 0) {
+                        g_osd.Show(hwnd, QvTr(L"Failed to save favorites", L"\u6536\u85cf\u5939\u4fdd\u5b58\u5931\u8d25", L"\u6536\u85cf\u593e\u5132\u5b58\u5931\u6557"), false);
+                    } else {
+                        g_osd.Show(hwnd, favResult == 1 ? QvTr(L"Added to favorites", L"\u5df2\u52a0\u5165\u6536\u85cf\u5939", L"\u5df2\u52a0\u5165\u6536\u85cf\u593e")
+                                                        : QvTr(L"Removed from favorites", L"\u5df2\u53d6\u6d88\u6536\u85cf", L"\u5df2\u53d6\u6d88\u6536\u85cf"), false);
+                        RefreshFavoritesListIfActive(hwnd);
+                    }
                     RECT rcFav; GetClientRect(hwnd, &rcFav);
                     g_toolbar.UpdateLayout((float)rcFav.right, (float)rcFav.bottom);
                     RequestRepaint(PaintLayer::Static);

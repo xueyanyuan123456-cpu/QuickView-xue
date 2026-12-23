@@ -1621,8 +1621,8 @@ void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favori
         // Native DComp spring-like overshoot: scale 0.7 -> 1.18 -> 1.0 (cubic segments, compositor vsync)
         ComPtr<IDCompositionAnimation> anim;
         m_device->CreateAnimation(&anim);
-        double T1=0.14, T2=0.22;
-        float s0=baseScale*0.7f, s1=baseScale*1.18f, s2=baseScale;
+        double T1=0.16, T2=0.30; m_favAnimEndTick = GetTickCount() + 500;
+        float s0=baseScale*0.45f, s1=baseScale*1.38f, s2=baseScale;
         anim->AddCubic(0.0, s0, (float)(3*(s1-s0)/T1), (float)(-3*(s1-s0)/(T1*T1)), (float)((s1-s0)/(T1*T1*T1)));
         anim->AddCubic(T1, s1, 0.0f, (float)(-3*(s1-s2)/(T2*T2)), (float)(2*(s1-s2)/(T2*T2*T2)));
         anim->End(T1+T2, s2);
@@ -1637,7 +1637,7 @@ void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favori
         fadeOut->End(0.25, 0.0f);
         if (favorited) { m_favYellowVisual->SetOpacity(fadeIn.Get()); m_favVisual->SetOpacity(fadeOut.Get()); }
         else { m_favVisual->SetOpacity(fadeIn.Get()); m_favYellowVisual->SetOpacity(fadeOut.Get()); }
-    } else {
+    } else if (GetTickCount() >= m_favAnimEndTick) {
         m_favScale->SetScaleX(baseScale); m_favScale->SetScaleY(baseScale);
         m_favVisual->SetOpacity(favorited?0.0f:1.0f);
         m_favYellowVisual->SetOpacity(favorited?1.0f:0.0f);

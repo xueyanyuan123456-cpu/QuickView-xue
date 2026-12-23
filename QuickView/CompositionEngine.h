@@ -272,7 +272,7 @@ private:
     ComPtr<IDCompositionSurface> m_favSurface;
     ComPtr<IDCompositionSurface> m_favYellowSurface;
     ComPtr<IDCompositionScaleTransform> m_favScale;
-    float m_favSize = 0;
+    float m_favSize = 0; DWORD m_favAnimEndTick = 0;
     D2D1_COLOR_F m_favAccent{};
     
     // D2D Device

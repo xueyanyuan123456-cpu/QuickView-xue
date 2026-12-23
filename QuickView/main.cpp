@@ -16201,6 +16201,15 @@ SKIP_EDGE_NAV:;
                     InvalidateRect(hwnd, nullptr, FALSE); // Force Paint
                     break;
                 }
+                case ToolbarButtonID::FavoritesExit: {
+                    auto& paneFav = GetPaneContext(PaneSlot::Primary);
+                    if (paneFav.navigator.IsCustomList() && !paneFav.path.empty()) {
+                        paneFav.navigator.Initialize(paneFav.path, hwnd);
+                        g_gallerySession.navigatorSwitched = false;
+                        RequestRepaint(PaintLayer::Static | PaintLayer::Image);
+                    }
+                    break;
+                }
                 case ToolbarButtonID::FavoritesOpen:
                     OnGalleryFavoritesButton();
                     break;

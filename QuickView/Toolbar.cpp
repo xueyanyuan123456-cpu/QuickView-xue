@@ -31,7 +31,8 @@ Toolbar::Toolbar() {
       {ToolbarButtonID::LockSize, Icons::Lock, {}, true, false},
       {ToolbarButtonID::Gallery, Icons::Gallery, {}, true},
       {ToolbarButtonID::Favorite, Icons::Star, {}, true, false},
-      {ToolbarButtonID::FavoritesOpen, Icons::Gallery, {}, true, false},
+      {ToolbarButtonID::FavoritesOpen, Icons::Heart, {}, true, false},
+      {ToolbarButtonID::FavoritesExit, Icons::Close, {}, true, false},
 
       {ToolbarButtonID::Exif, Icons::Info, {}, true, false},
       {ToolbarButtonID::RawToggle, Icons::Raw, {}, false, false},
@@ -362,6 +363,7 @@ void Toolbar::UpdateLayout(float winW, float winH) {
       }
       return true;
     }
+    if (btn.id == ToolbarButtonID::FavoritesExit) return GetPaneContext(PaneSlot::Primary).navigator.IsCustomList();
     if (m_animMode || m_slideshowMode) {
       if (btn.id == ToolbarButtonID::AnimDirtyRect) return m_animMode && g_config.ShowDirtyRectButton;
       if (btn.id == ToolbarButtonID::Prev || btn.id == ToolbarButtonID::Next || btn.id == ToolbarButtonID::Exif || btn.id == ToolbarButtonID::LockSize) return true;

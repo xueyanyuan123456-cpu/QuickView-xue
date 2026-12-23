@@ -565,7 +565,7 @@ static QVX_SR_Context NcnnVulkan_CreateContext(ID3D11Device* pD3D11Device, const
     // immediate context: without multithread protection d3d11.dll crashes
     // (null deref) under concurrent CopyResource/Map vs Draw.
     {
-        Microsoft::WRL::ComPtr<ID3D11Multithread> mt;
+        Microsoft::WRL::ComPtr<ID3D10Multithread> mt;
         if (impl->d3d11Context && SUCCEEDED(impl->d3d11Context.As(&mt)) && mt) {
             mt->SetMultithreadProtected(TRUE);
         }

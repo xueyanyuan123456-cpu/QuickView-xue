@@ -607,7 +607,9 @@ static ThumbnailManager g_thumbMgr;
 // [Ratings] Isolated from the decode pipeline: its own cache and worker.
 RatingStore g_ratingStore;
 GalleryOverlay g_gallery;  // Non-static for extern access from UIRenderer
-Toolbar g_toolbar;  // Non-static for extern access from UIRenderer
+Toolbar g_toolbar;
+static bool g_favFloatDragging = false;
+static bool FavFloatHit(HWND hwnd, POINT pt) { if (!g_config.ShowFavFloatButton) return false; RECT rc; GetClientRect(hwnd,&rc); float sz=g_config.FavFloatSize; float cx=g_config.FavFloatX>=0?g_config.FavFloatX:(float)rc.right-sz*0.5f-24.0f; float cy=g_config.FavFloatY>=0?g_config.FavFloatY:(float)rc.bottom-sz*0.5f-24.0f; float dx=pt.x-cx, dy=pt.y-cy; return dx*dx+dy*dy <= sz*sz*0.25f; }  // Non-static for extern access from UIRenderer
 SettingsOverlay g_settingsOverlay;  // Non-static for extern access from UIRenderer
 HelpOverlay g_helpOverlay; // Non-static for extern access
 float g_uiScale = 1.0f;
@@ -5499,6 +5501,10 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddBool(L"HddOptimize", cfg.HddOptimize);
     sec.AddBool(L"NavSlideAnim", cfg.NavSlideAnim);
     sec.AddFloat(L"ToolbarScale", cfg.ToolbarScale);
+    sec.AddBool(L"ShowFavFloatButton", cfg.ShowFavFloatButton);
+    sec.AddFloat(L"FavFloatX", cfg.FavFloatX);
+    sec.AddFloat(L"FavFloatY", cfg.FavFloatY);
+    sec.AddFloat(L"FavFloatSize", cfg.FavFloatSize);
     sec.AddBool(L"GalleryExpandOnClickOnly", cfg.GalleryExpandOnClickOnly);
     sec.AddFloat(L"GalleryTriggerAreaHeight", cfg.GalleryTriggerAreaHeight);
     sec.AddFloat(L"GalleryDwellTime", cfg.GalleryDwellTime);
@@ -5855,6 +5861,7 @@ void LoadConfig() {
         { L"Controls", L"MenuShowExit", &AppConfig::MenuShowExit, true },
         { L"Controls", L"HddOptimize", &AppConfig::HddOptimize, true },
         { L"Controls", L"NavSlideAnim", &AppConfig::NavSlideAnim, true },
+        { L"Controls", L"ShowFavFloatButton", &AppConfig::ShowFavFloatButton, true },
         { L"Controls", L"GalleryExpandOnClickOnly",           &AppConfig::GalleryExpandOnClickOnly,           true },
         { L"Controls", L"LoupeEnabled",                       &AppConfig::LoupeEnabled,                       true },
         { L"Controls", L"UseFixedZoom",                       &AppConfig::UseFixedZoom,                       false },
@@ -5968,6 +5975,9 @@ void LoadConfig() {
         { L"View",     L"BorderIndicatorCustomB",     &AppConfig::BorderIndicatorCustomB,     L"1.0",   1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetX",           &AppConfig::NavigatorOffsetX,           L"12.0",  1.0f,  0.0f },
         { L"Controls", L"ToolbarScale",               &AppConfig::ToolbarScale,               L"1.0",   1.0f,  0.0f },
+        { L"Controls", L"FavFloatX",                  &AppConfig::FavFloatX,                  L"-1.0",  1.0f,  0.0f },
+        { L"Controls", L"FavFloatY",                  &AppConfig::FavFloatY,                  L"-1.0",  1.0f,  0.0f },
+        { L"Controls", L"FavFloatSize",               &AppConfig::FavFloatSize,               L"56.0",  1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetY",           &AppConfig::NavigatorOffsetY,           L"44.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelX",                 &AppConfig::InfoPanelX,                 L"16.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelY",                 &AppConfig::InfoPanelY,                 L"32.0",  1.0f,  0.0f },
@@ -14007,6 +14017,7 @@ case WM_DESTROY: {
     
      // Mouse Interaction
      case WM_MOUSEMOVE: {
+        if (g_favFloatDragging) { g_config.FavFloatX = (float)(short)LOWORD(lParam); g_config.FavFloatY = (float)(short)HIWORD(lParam); RequestRepaint(PaintLayer::Static); return 0; }
           g_currentCursor = LoadCursor(nullptr, IDC_ARROW);
           POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
           if (g_cropState.IsActive) {
@@ -15123,6 +15134,7 @@ SKIP_EDGE_NAV:;
             return 0;
         }
 
+        { POINT ptFav = { (short)LOWORD(lParam), (short)HIWORD(lParam) }; if (FavFloatHit(hwnd, ptFav)) { g_favFloatDragging = true; g_config.FavFloatX = (float)ptFav.x; g_config.FavFloatY = (float)ptFav.y; SetCapture(hwnd); RequestRepaint(PaintLayer::Static); return 0; } }
         g_mouseHoldConsumedMask &= ~MouseModMask::HoldMiddle;
 
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
@@ -15466,6 +15478,8 @@ SKIP_EDGE_NAV:;
 
     case WM_LBUTTONDOWN: {
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+        if (g_favFloatDragging) { g_favFloatDragging = false; g_config.FavFloatX = (float)pt.x; g_config.FavFloatY = (float)pt.y; ReleaseCapture(); SaveConfig(); RequestRepaint(PaintLayer::Static); return 0; }
+        if (FavFloatHit(hwnd, pt)) { const std::wstring fp = GetPaneContext(PaneSlot::Primary).path; if (!fp.empty() && fp.find(L'|') == std::wstring::npos) { int r = QuickView::Favorites::Toggle(fp); g_osd.Show(hwnd, r==1?QvTr(L"Added to favorites",L"\u5df2\u52a0\u5165\u6536\u85cf\u5939",L"\u5df2\u52a0\u5165\u6536\u85cf\u593e"):QvTr(L"Removed from favorites",L"\u5df2\u53d6\u6d88\u6536\u85cf",L"\u5df2\u53d6\u6d88\u6536\u85cf"), false); RefreshFavoritesListIfActive(hwnd); } RequestRepaint(PaintLayer::Static); return 0; }
 
         if (QuickView::UI::AiActionOverlay::Instance().IsVisible()) {
             if (QuickView::UI::AiActionOverlay::Instance().OnLButtonDown((float)pt.x, (float)pt.y)) return 0;
@@ -16660,6 +16674,7 @@ SKIP_EDGE_NAV:;
     }
 
     case WM_MOUSEWHEEL: {
+        if (g_favFloatDragging) { int d = GET_WHEEL_DELTA_WPARAM(wParam); g_config.FavFloatSize = std::clamp(g_config.FavFloatSize + (d>0?6.0f:-6.0f), 28.0f, 160.0f); RequestRepaint(PaintLayer::Static); return 0; }
         EnsureBootHydrated(hwnd);
         if (QuickView::PrintPreviewUI::GetInstance().IsVisible()) {
             return 0;

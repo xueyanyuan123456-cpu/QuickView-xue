@@ -28,6 +28,7 @@ public:
   // Interaction
   bool OnKeyDown(UINT key); // Returns true if handled
   bool OnMouseWheel(int delta);
+  bool ToggleAutoScroll(int x, int y); bool IsAutoScrolling() const { return m_autoScroll; } void StopAutoScroll() { m_autoScroll=false; }
   bool OnLButtonDown(int x, int y);
   bool OnMouseMove(int x, int y);
   bool OnLButtonUp(int x, int y, int &outSelectedIndex);
@@ -147,6 +148,8 @@ private:
   float m_scrollLeft = 0.0f;
   float m_maxScrollLeft = 0.0f;
   float m_targetScrollLeft = -1.0f;
+  float m_targetScrollTop = -1.0f;
+  bool m_autoScroll = false; float m_autoAnchorX = 0; float m_autoAnchorY = 0; float m_autoMouseY = 0;
 
   // Physical Inertia
   float m_velocityX = 0.0f;

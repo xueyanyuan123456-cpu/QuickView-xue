@@ -5503,6 +5503,7 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddBool(L"HddOptimize", cfg.HddOptimize);
     sec.AddBool(L"NavSlideAnim", cfg.NavSlideAnim);
     sec.AddFloat(L"ToolbarScale", cfg.ToolbarScale);
+    sec.AddFloat(L"GalleryScrollSpeed", cfg.GalleryScrollSpeed);
     sec.AddBool(L"ShowFavFloatButton", cfg.ShowFavFloatButton);
     sec.AddFloat(L"FavFloatX", cfg.FavFloatX);
     sec.AddFloat(L"FavFloatY", cfg.FavFloatY);
@@ -5977,6 +5978,7 @@ void LoadConfig() {
         { L"View",     L"BorderIndicatorCustomB",     &AppConfig::BorderIndicatorCustomB,     L"1.0",   1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetX",           &AppConfig::NavigatorOffsetX,           L"12.0",  1.0f,  0.0f },
         { L"Controls", L"ToolbarScale",               &AppConfig::ToolbarScale,               L"1.0",   1.0f,  0.0f },
+        { L"Controls", L"GalleryScrollSpeed",         &AppConfig::GalleryScrollSpeed,         L"1.6",   1.6f,  0.0f },
         { L"Controls", L"FavFloatX",                  &AppConfig::FavFloatX,                  L"-1.0",  1.0f,  0.0f },
         { L"Controls", L"FavFloatY",                  &AppConfig::FavFloatY,                  L"-1.0",  1.0f,  0.0f },
         { L"Controls", L"FavFloatSize",               &AppConfig::FavFloatSize,               L"64.0",  1.0f,  0.0f },
@@ -12267,6 +12269,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
     }
 
     if (message == WM_SETCURSOR) {
+        if (g_gallery.IsAutoScrolling() && LOWORD(lParam) == HTCLIENT) { SetCursor(LoadCursor(nullptr, IDC_SIZENS)); return TRUE; }
         // [Loupe] Cursor appearance while the loupe is active
         if (AppContext::GetInstance().Loupe.active && LOWORD(lParam) == HTCLIENT) {
             if (AppContext::GetInstance().Loupe.isViewportMode) {
@@ -14020,7 +14023,8 @@ case WM_DESTROY: {
      // Mouse Interaction
      case WM_MOUSEMOVE: {
         if (g_favFloatDragging) { g_config.FavFloatX = (float)(short)LOWORD(lParam); g_config.FavFloatY = (float)(short)HIWORD(lParam); RequestRepaint(PaintLayer::Static); return 0; }
-          g_currentCursor = LoadCursor(nullptr, IDC_ARROW);
+          g_currentCursor = LoadCursor(nullptr, g_gallery.IsAutoScrolling() ? IDC_SIZENS : IDC_ARROW);
+          if (g_gallery.IsAutoScrolling()) SetCursor(g_currentCursor);
           POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
           if (g_cropState.IsActive) {
                auto hitCapsule = [pt](const D2D1_RECT_F& r) {
@@ -15137,6 +15141,7 @@ SKIP_EDGE_NAV:;
             return 0;
         }
 
+        { POINT ptG = { (short)LOWORD(lParam), (short)HIWORD(lParam) }; if (g_gallery.ToggleAutoScroll(ptG.x, ptG.y)) { SetCursor(LoadCursor(nullptr, g_gallery.IsAutoScrolling() ? IDC_SIZENS : IDC_ARROW)); RequestRepaint(PaintLayer::Gallery); return 0; } }
         { POINT ptFav = { (short)LOWORD(lParam), (short)HIWORD(lParam) }; if (FavFloatHit(hwnd, ptFav)) { g_favFloatDragging = true; g_config.FavFloatX = (float)ptFav.x; g_config.FavFloatY = (float)ptFav.y; SetCapture(hwnd); RequestRepaint(PaintLayer::Static); return 0; } }
         g_mouseHoldConsumedMask &= ~MouseModMask::HoldMiddle;
 

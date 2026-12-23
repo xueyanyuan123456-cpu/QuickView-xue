@@ -194,6 +194,18 @@ public:
         void* progressUserData = nullptr
     );
 
+    // Pixel path: BGRA in/out, plugin does no D3D calls (avoids d3d11.dll
+    // crash with hook layers). Returns QVX_E_FAIL if export missing.
+    int32_t ExecuteSrUpscalePixels(
+        ID3D11Device* pDevice,
+        const uint8_t* inBgra, uint32_t inWidth, uint32_t inHeight,
+        uint8_t* outBgra, uint32_t outWidth, uint32_t outHeight,
+        QVX_CancelPredicate checkCancel = nullptr,
+        void* cancelUserData = nullptr,
+        QVX_ProgressCallback onProgress = nullptr,
+        void* progressUserData = nullptr
+    );
+
     // Unload active SR plugin and destroy cached GPU context
     void UnloadSrPlugin();
 

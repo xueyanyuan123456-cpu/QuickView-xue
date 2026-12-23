@@ -605,110 +605,16 @@ static bool IsRgbaOrderFormat(DXGI_FORMAT fmt) {
            fmt == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
 }
 
-// ----------------------------------------------------------------------------
-// GPU Upscale Hot-Path (Zero-Copy Pure In-Process Pipeline)
-// ----------------------------------------------------------------------------
-static int32_t NcnnVulkan_UpscaleGpu(
-    QVX_SR_Context ctx,
-    ID3D11Texture2D* in_tex,
-    ID3D11Texture2D* out_tex,
-    const QVX_SR_ExecuteParams* params
-) {
-    if (!ctx || !in_tex || !out_tex || !params) return QVX_E_INVALIDARG;
-    auto* impl = static_cast<NcnnVulkanContextImpl*>(ctx);
-    std::lock_guard<std::mutex> ctxLock(impl->ctxMutex);
-
-    if (qvx::IsCancelled(params)) {
-        return QVX_E_ABORT;
-    }
-
-    uint32_t inW = params->in_width;
-    uint32_t inH = params->in_height;
-    uint32_t outW = params->out_width;
-    uint32_t outH = params->out_height;
-    if (inW == 0 || inH == 0 || outW == 0 || outH == 0 || !impl->d3d11Device || !impl->d3d11Context) {
-        return QVX_E_INVALIDARG;
-    }
-
-    D3D11_TEXTURE2D_DESC inDesc{};
-    D3D11_TEXTURE2D_DESC outDesc{};
-    in_tex->GetDesc(&inDesc);
-    out_tex->GetDesc(&outDesc);
-    if (!IsSupported4ChannelFormat(inDesc.Format) || !IsSupported4ChannelFormat(outDesc.Format)) {
-        return QVX_E_INVALIDARG;
-    }
-    if (inDesc.Width < inW || inDesc.Height < inH || outDesc.Width < outW || outDesc.Height < outH) {
-        return QVX_E_INVALIDARG;
-    }
-
-    // Resolve actual model for execution (Adaptive Anime routing)
-    std::string actualModelId = impl->currentModelId;
-    if (actualModelId.empty() || actualModelId == "realesr-animevideov3-auto") {
-        float ratio = static_cast<float>(outW) / static_cast<float>(inW);
-        if (ratio <= 2.2f) {
-            actualModelId = "realesr-animevideov3-x2";
-        } else if (ratio <= 3.2f) {
-            actualModelId = "realesr-animevideov3-x3";
-        } else {
-            actualModelId = "realesr-animevideov3-x4";
-        }
-    }
-
-    LoadedNetEntry* netEntry = impl->GetOrLoadNet(actualModelId);
-    if (!netEntry || !netEntry->isLoaded) {
-        return QVX_E_FAIL;
-    }
-
+// Inference core: impl->inPixels (BGRA) -> impl->outBgra. No D3D calls:
+// plugin-side D3D11 immediate-context use crashes in d3d11.dll on some
+// systems (OBS/RTSS hooks), so host does readback/upload itself.
+static int32_t RunSrInference(NcnnVulkanContextImpl* impl, LoadedNetEntry* netEntry,
+                              const std::string& actualModelId,
+                              uint32_t inW, uint32_t inH, uint32_t outW, uint32_t outH,
+                              const QVX_SR_ExecuteParams* params, bool outIsRgba) {
     const uint32_t scale = static_cast<uint32_t>(netEntry->scale);
-    if (scale == 0) return QVX_E_FAIL;
-
-    auto startTime = std::chrono::high_resolution_clock::now();
-
-    // Reuse staging read texture when format & dimensions match
-    if (!impl->cachedStageIn || impl->cachedStageW != inDesc.Width ||
-        impl->cachedStageH != inDesc.Height || impl->cachedStageFmt != inDesc.Format) {
-        D3D11_TEXTURE2D_DESC stageDesc = inDesc;
-        stageDesc.Usage = D3D11_USAGE_STAGING;
-        stageDesc.BindFlags = 0;
-        stageDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        stageDesc.MiscFlags = 0;
-        impl->cachedStageIn.Reset();
-        if (FAILED(impl->d3d11Device->CreateTexture2D(&stageDesc, nullptr, &impl->cachedStageIn))) {
-            return QVX_E_FAIL;
-        }
-        impl->cachedStageW = inDesc.Width;
-        impl->cachedStageH = inDesc.Height;
-        impl->cachedStageFmt = inDesc.Format;
-    }
-
-    impl->d3d11Context->CopyResource(impl->cachedStageIn.Get(), in_tex);
-
-    D3D11_MAPPED_SUBRESOURCE mappedIn{};
-    if (FAILED(impl->d3d11Context->Map(impl->cachedStageIn.Get(), 0, D3D11_MAP_READ, 0, &mappedIn))) {
-        return QVX_E_FAIL;
-    }
-
-    const bool inIsRgba = IsRgbaOrderFormat(inDesc.Format);
-    const bool outIsRgba = IsRgbaOrderFormat(outDesc.Format);
-    const size_t inByteCount = static_cast<size_t>(inH) * inW * 4;
-    impl->inPixels.resize(inByteCount);
-    const uint8_t* pMappedSrc = static_cast<const uint8_t*>(mappedIn.pData);
-    for (uint32_t y = 0; y < inH; ++y) {
-        const uint8_t* sRow = pMappedSrc + static_cast<size_t>(y) * mappedIn.RowPitch;
-        uint8_t* dRow = impl->inPixels.data() + static_cast<size_t>(y) * inW * 4;
-        memcpy(dRow, sRow, static_cast<size_t>(inW) * 4);
-        if (inIsRgba) {
-            for (uint32_t x = 0; x < inW; ++x) {
-                std::swap(dRow[x * 4 + 0], dRow[x * 4 + 2]);
-            }
-        }
-    }
-
-    impl->d3d11Context->Unmap(impl->cachedStageIn.Get(), 0);
-
     const uint8_t* pSrc = impl->inPixels.data();
     const uint32_t srcPitch = inW * 4;
-
     impl->outBgra.assign(static_cast<size_t>(outW) * outH * 4, 0);
 
     uint32_t FIXED_TILE = 512;
@@ -927,20 +833,156 @@ static int32_t NcnnVulkan_UpscaleGpu(
             if (!hasTransparentAlpha)
                 for (size_t i = 0; i < total; ++i) impl->outBgra[i * 4 + 3] = 255;
         }
+        return QVX_OK;
+    }
+    return QVX_E_FAIL;
+}
+
+// ----------------------------------------------------------------------------
+// GPU Upscale Hot-Path (Zero-Copy Pure In-Process Pipeline)
+// ----------------------------------------------------------------------------
+static int32_t NcnnVulkan_UpscaleGpu(
+    QVX_SR_Context ctx,
+    ID3D11Texture2D* in_tex,
+    ID3D11Texture2D* out_tex,
+    const QVX_SR_ExecuteParams* params
+) {
+    if (!ctx || !in_tex || !out_tex || !params) return QVX_E_INVALIDARG;
+    auto* impl = static_cast<NcnnVulkanContextImpl*>(ctx);
+    std::lock_guard<std::mutex> ctxLock(impl->ctxMutex);
+
+    if (qvx::IsCancelled(params)) {
+        return QVX_E_ABORT;
+    }
+
+    uint32_t inW = params->in_width;
+    uint32_t inH = params->in_height;
+    uint32_t outW = params->out_width;
+    uint32_t outH = params->out_height;
+    if (inW == 0 || inH == 0 || outW == 0 || outH == 0 || !impl->d3d11Device || !impl->d3d11Context) {
+        return QVX_E_INVALIDARG;
+    }
+
+    D3D11_TEXTURE2D_DESC inDesc{};
+    D3D11_TEXTURE2D_DESC outDesc{};
+    in_tex->GetDesc(&inDesc);
+    out_tex->GetDesc(&outDesc);
+    if (!IsSupported4ChannelFormat(inDesc.Format) || !IsSupported4ChannelFormat(outDesc.Format)) {
+        return QVX_E_INVALIDARG;
+    }
+    if (inDesc.Width < inW || inDesc.Height < inH || outDesc.Width < outW || outDesc.Height < outH) {
+        return QVX_E_INVALIDARG;
+    }
+
+    // Resolve actual model for execution (Adaptive Anime routing)
+    std::string actualModelId = impl->currentModelId;
+    if (actualModelId.empty() || actualModelId == "realesr-animevideov3-auto") {
+        float ratio = static_cast<float>(outW) / static_cast<float>(inW);
+        if (ratio <= 2.2f) {
+            actualModelId = "realesr-animevideov3-x2";
+        } else if (ratio <= 3.2f) {
+            actualModelId = "realesr-animevideov3-x3";
+        } else {
+            actualModelId = "realesr-animevideov3-x4";
+        }
+    }
+
+    LoadedNetEntry* netEntry = impl->GetOrLoadNet(actualModelId);
+    if (!netEntry || !netEntry->isLoaded) {
+        return QVX_E_FAIL;
+    }
+
+    const uint32_t scale = static_cast<uint32_t>(netEntry->scale);
+    if (scale == 0) return QVX_E_FAIL;
+
+    auto startTime = std::chrono::high_resolution_clock::now();
+
+    // Reuse staging read texture when format & dimensions match
+    if (!impl->cachedStageIn || impl->cachedStageW != inDesc.Width ||
+        impl->cachedStageH != inDesc.Height || impl->cachedStageFmt != inDesc.Format) {
+        D3D11_TEXTURE2D_DESC stageDesc = inDesc;
+        stageDesc.Usage = D3D11_USAGE_STAGING;
+        stageDesc.BindFlags = 0;
+        stageDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        stageDesc.MiscFlags = 0;
+        impl->cachedStageIn.Reset();
+        if (FAILED(impl->d3d11Device->CreateTexture2D(&stageDesc, nullptr, &impl->cachedStageIn))) {
+            return QVX_E_FAIL;
+        }
+        impl->cachedStageW = inDesc.Width;
+        impl->cachedStageH = inDesc.Height;
+        impl->cachedStageFmt = inDesc.Format;
+    }
+
+    impl->d3d11Context->CopyResource(impl->cachedStageIn.Get(), in_tex);
+
+    D3D11_MAPPED_SUBRESOURCE mappedIn{};
+    if (FAILED(impl->d3d11Context->Map(impl->cachedStageIn.Get(), 0, D3D11_MAP_READ, 0, &mappedIn))) {
+        return QVX_E_FAIL;
+    }
+
+    const bool inIsRgba = IsRgbaOrderFormat(inDesc.Format);
+    const bool outIsRgba = IsRgbaOrderFormat(outDesc.Format);
+    const size_t inByteCount = static_cast<size_t>(inH) * inW * 4;
+    impl->inPixels.resize(inByteCount);
+    const uint8_t* pMappedSrc = static_cast<const uint8_t*>(mappedIn.pData);
+    for (uint32_t y = 0; y < inH; ++y) {
+        const uint8_t* sRow = pMappedSrc + static_cast<size_t>(y) * mappedIn.RowPitch;
+        uint8_t* dRow = impl->inPixels.data() + static_cast<size_t>(y) * inW * 4;
+        memcpy(dRow, sRow, static_cast<size_t>(inW) * 4);
+        if (inIsRgba) {
+            for (uint32_t x = 0; x < inW; ++x) {
+                std::swap(dRow[x * 4 + 0], dRow[x * 4 + 2]);
+            }
+        }
+    }
+
+    impl->d3d11Context->Unmap(impl->cachedStageIn.Get(), 0);
+
+    const uint8_t* pSrc = impl->inPixels.data();
+    const uint32_t srcPitch = inW * 4;
+
+    {
+        int32_t r = RunSrInference(impl, netEntry, actualModelId, inW, inH, outW, outH, params, outIsRgba);
+        if (r != QVX_OK) return r;
+    }
+
         impl->d3d11Context->UpdateSubresource(out_tex, 0, nullptr, impl->outBgra.data(), outW * 4, 0);
 
         auto endTime = std::chrono::high_resolution_clock::now();
         double durationMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
 
         char logBuf[512];
-        snprintf(logBuf, sizeof(logBuf), "[QVX-SR] NCNN Vulkan In-Process Forward: %s (%ux%u -> %ux%u, %ux%u tiles, tile=%u, hasAlpha=%d) took %.2f ms\n",
-                 actualModelId.c_str(), inW, inH, outW, outH, numTilesX, numTilesY, FIXED_TILE, hasTransparentAlpha ? 1 : 0, durationMs);
+        snprintf(logBuf, sizeof(logBuf), "[QVX-SR] NCNN Forward: %s (%ux%u -> %ux%u) took %.2f ms\n",
+                 actualModelId.c_str(), inW, inH, outW, outH, durationMs);
         OutputDebugStringA(logBuf);
 
         return QVX_OK;
-    }
+}
 
-    return QVX_E_FAIL;
+
+// Host-side pixel path: BGRA in -> BGRA out, zero D3D in plugin.
+extern "C" __declspec(dllexport) int32_t qvx_sr_upscale_pixels(
+    QVX_SR_Context ctx, const uint8_t* inBgra, uint32_t inW, uint32_t inH,
+    uint8_t* outBgra, uint32_t outW, uint32_t outH,
+    const QVX_SR_ExecuteParams* params) {
+    if (!ctx || !inBgra || !outBgra || !params || inW == 0 || inH == 0 || outW == 0 || outH == 0)
+        return QVX_E_INVALIDARG;
+    auto* impl = static_cast<NcnnVulkanContextImpl*>(ctx);
+    std::lock_guard<std::mutex> ctxLock(impl->ctxMutex);
+    std::string actualModelId = impl->currentModelId;
+    if (actualModelId.empty() || actualModelId == "realesr-animevideov3-auto") {
+        float ratio = static_cast<float>(outW) / static_cast<float>(inW);
+        actualModelId = ratio <= 2.2f ? "realesr-animevideov3-x2"
+                      : ratio <= 3.2f ? "realesr-animevideov3-x3" : "realesr-animevideov3-x4";
+    }
+    LoadedNetEntry* netEntry = impl->GetOrLoadNet(actualModelId);
+    if (!netEntry || !netEntry->isLoaded || netEntry->scale == 0) return QVX_E_FAIL;
+    impl->inPixels.assign(inBgra, inBgra + static_cast<size_t>(inW) * inH * 4);
+    int32_t r = RunSrInference(impl, netEntry, actualModelId, inW, inH, outW, outH, params, false);
+    if (r == QVX_OK)
+        memcpy(outBgra, impl->outBgra.data(), static_cast<size_t>(outW) * outH * 4);
+    return r;
 }
 
 // ----------------------------------------------------------------------------

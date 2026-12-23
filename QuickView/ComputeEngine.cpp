@@ -1070,24 +1070,53 @@ HRESULT QuickView::ComputeEngine::ExecuteSuperResolution(
                 auto* pred = static_cast<SimplePredicate*>(ctx);
                 return (*pred)();
             };
-
-            int32_t srRes = host.ExecuteSrUpscaleGpu(
-                m_d3dDevice.Get(),
-                srcTexture, srcW, srcH,
-                pDstTex.Get(), dstW, dstH,
-                checkCancel ? cancelWrapper : nullptr,
-                checkCancel ? &checkCancel : nullptr,
-                onProgress,
-                progressUserData
-            );
-
+            // Pixel path first: host readback/upload, plugin does no D3D.
+            int32_t srRes = QVX_E_FAIL;
+            {
+                D3D11_TEXTURE2D_DESC stageDesc = srcDesc;
+                stageDesc.Usage = D3D11_USAGE_STAGING;
+                stageDesc.BindFlags = 0;
+                stageDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                stageDesc.MiscFlags = 0;
+                stageDesc.MipLevels = 1;
+                ComPtr<ID3D11Texture2D> stage;
+                if (SUCCEEDED(m_d3dDevice->CreateTexture2D(&stageDesc, nullptr, &stage)) && m_d3dContext) {
+                    m_d3dContext->CopyResource(stage.Get(), srcTexture);
+                    D3D11_MAPPED_SUBRESOURCE mapped{};
+                    if (SUCCEEDED(m_d3dContext->Map(stage.Get(), 0, D3D11_MAP_READ, 0, &mapped))) {
+                        std::vector<uint8_t> inPx(static_cast<size_t>(srcW) * srcH * 4);
+                        for (UINT y = 0; y < srcH; ++y)
+                            memcpy(inPx.data() + static_cast<size_t>(y) * srcW * 4,
+                                   static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
+                                   static_cast<size_t>(srcW) * 4);
+                        m_d3dContext->Unmap(stage.Get(), 0);
+                        if (srcDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+                            srcDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+                            for (size_t i = 0; i < inPx.size(); i += 4) std::swap(inPx[i], inPx[i + 2]);
+                        std::vector<uint8_t> outPx(static_cast<size_t>(dstW) * dstH * 4);
+                        srRes = host.ExecuteSrUpscalePixels(
+                            m_d3dDevice.Get(), inPx.data(), srcW, srcH,
+                            outPx.data(), dstW, dstH,
+                            checkCancel ? cancelWrapper : nullptr,
+                            checkCancel ? &checkCancel : nullptr,
+                            onProgress, progressUserData);
+                        if (srRes == (int32_t)S_OK) {
+                            if (dstDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+                                dstDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+                                for (size_t i = 0; i < outPx.size(); i += 4) std::swap(outPx[i], outPx[i + 2]);
+                            m_d3dContext->UpdateSubresource(pDstTex.Get(), 0, nullptr,
+                                                            outPx.data(), dstW * 4, 0);
+                        }
+                    }
+                }
+            }
             if (srRes == (int32_t)S_OK) {
                 *outTexture = pDstTex.Detach();
                 return S_OK;
             } else if (srRes == (int32_t)E_ABORT) {
                 return E_ABORT;
             }
-            // If plugin failed, fall through to built-in FSR 1.0
+            // Plugin failed: fall through to built-in FSR 1.0
         }
     }
 

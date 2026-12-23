@@ -1157,6 +1157,51 @@ int32_t PluginHost::ExecuteSrUpscaleGpu(
     return result;
 }
 
+int32_t PluginHost::ExecuteSrUpscalePixels(
+    ID3D11Device* pDevice,
+    const uint8_t* inBgra, uint32_t inWidth, uint32_t inHeight,
+    uint8_t* outBgra, uint32_t outWidth, uint32_t outHeight,
+    QVX_CancelPredicate checkCancel, void* cancelUserData,
+    QVX_ProgressCallback onProgress, void* progressUserData
+) {
+    if (!inBgra || !outBgra || inWidth == 0 || inHeight == 0 || outWidth == 0 || outHeight == 0)
+        return QVX_E_INVALIDARG;
+    using PixelsFn = int32_t (*)(QVX_SR_Context, const uint8_t*, uint32_t, uint32_t,
+                                 uint8_t*, uint32_t, uint32_t, const QVX_SR_ExecuteParams*);
+    PixelsFn fn = nullptr;
+    QVX_SR_Context ctx = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_srMutex);
+        if (m_shuttingDown.load(std::memory_order_relaxed) || !EnsureSrContext(pDevice) || !m_hSrModule)
+            return QVX_E_FAIL;
+        fn = reinterpret_cast<PixelsFn>(GetProcAddress(m_hSrModule, "qvx_sr_upscale_pixels"));
+        ctx = m_srContext;
+        if (!fn || !ctx) return QVX_E_FAIL;
+        std::lock_guard<std::mutex> flightLock(m_inFlightMutex);
+        ++m_inFlightUpscaleCount;
+    }
+    struct InFlightGuard {
+        std::mutex& mtx; std::condition_variable& cv; uint32_t& count;
+        ~InFlightGuard() {
+            { std::lock_guard<std::mutex> l(mtx); if (count > 0) --count; }
+            cv.notify_all();
+        }
+    } guard{ m_inFlightMutex, m_inFlightCv, m_inFlightUpscaleCount };
+    QVX_SR_ExecuteParams params{};
+    params.in_width = inWidth; params.in_height = inHeight;
+    params.out_width = outWidth; params.out_height = outHeight;
+    params.check_cancel = checkCancel; params.cancel_user_data = cancelUserData;
+    params.denoise = m_srDenoise.load(std::memory_order_relaxed);
+    params.on_progress = onProgress; params.progress_user_data = progressUserData;
+    LARGE_INTEGER freq, t0, t1;
+    QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&t0);
+    int32_t result = fn(ctx, inBgra, inWidth, inHeight, outBgra, outWidth, outHeight, &params);
+    QueryPerformanceCounter(&t1);
+    m_lastDurationMs.store((t1.QuadPart - t0.QuadPart) * 1000.0 / freq.QuadPart,
+                           std::memory_order_relaxed);
+    return result;
+}
+
 void PluginHost::UnloadSrPlugin() {
     std::lock_guard<std::recursive_mutex> lock(m_srMutex);
     WaitForInFlightUpscales();

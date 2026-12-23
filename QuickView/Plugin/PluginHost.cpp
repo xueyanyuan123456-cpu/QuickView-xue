@@ -2016,9 +2016,9 @@ bool PluginHost::DownloadModel(
 
 void PluginHost::FetchRemoteManifestAsync(ManifestCallback callback, void* userData) {
     QuickView::RunDetached([callback, userData]() {
-        wchar_t tempDir[MAX_PATH];
-        GetTempPathW(MAX_PATH, tempDir);
-        std::wstring tempPath = std::wstring(tempDir) + L"quickview_plugins_manifest.json.tmp";
+        // Portable: keep the manifest temp file beside the exe, not in %TEMP%.
+        std::wstring tempPath = GetExecutableDirectory() + L"\\QuickView_data\\plugins_manifest.json.tmp";
+        SystemInfo::EnsureDirectoryRecursive(GetExecutableDirectory() + L"\\QuickView_data");
         
         std::vector<std::string> candidates = {
             "https://justnullname.github.io/QuickView/plugins_manifest.json",

@@ -5461,6 +5461,31 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddInt(L"GalleryTriggerMode", cfg.GalleryTriggerMode);
     sec.AddBool(L"GalleryKeepVisibleOnThumbnailClick", cfg.GalleryKeepVisibleOnThumbnailClick);
     sec.AddBool(L"GalleryPinned", cfg.GalleryPinned);
+    sec.AddBool(L"MenuShowOpen", cfg.MenuShowOpen);
+    sec.AddBool(L"MenuShowRename", cfg.MenuShowRename);
+    sec.AddBool(L"MenuShowEdit", cfg.MenuShowEdit);
+    sec.AddBool(L"MenuShowDelete", cfg.MenuShowDelete);
+    sec.AddBool(L"MenuShowOpenWith", cfg.MenuShowOpenWith);
+    sec.AddBool(L"MenuShowCopyPixels", cfg.MenuShowCopyPixels);
+    sec.AddBool(L"MenuShowCopyFile", cfg.MenuShowCopyFile);
+    sec.AddBool(L"MenuShowCopyPath", cfg.MenuShowCopyPath);
+    sec.AddBool(L"MenuShowCrop", cfg.MenuShowCrop);
+    sec.AddBool(L"MenuShowSuperResolution", cfg.MenuShowSuperResolution);
+    sec.AddBool(L"MenuShowAiAction", cfg.MenuShowAiAction);
+    sec.AddBool(L"MenuShowSaveAs", cfg.MenuShowSaveAs);
+    sec.AddBool(L"MenuShowShowInExplorer", cfg.MenuShowShowInExplorer);
+    sec.AddBool(L"MenuShowOpenFolder", cfg.MenuShowOpenFolder);
+    sec.AddBool(L"MenuShowPrint", cfg.MenuShowPrint);
+    sec.AddBool(L"MenuShowUndo", cfg.MenuShowUndo);
+    sec.AddBool(L"MenuShowTransform", cfg.MenuShowTransform);
+    sec.AddBool(L"MenuShowView", cfg.MenuShowView);
+    sec.AddBool(L"MenuShowColorSpace", cfg.MenuShowColorSpace);
+    sec.AddBool(L"MenuShowSoftProof", cfg.MenuShowSoftProof);
+    sec.AddBool(L"MenuShowWallpaper", cfg.MenuShowWallpaper);
+    sec.AddBool(L"MenuShowSortBy", cfg.MenuShowSortBy);
+    sec.AddBool(L"MenuShowNavOrder", cfg.MenuShowNavOrder);
+    sec.AddBool(L"MenuShowSettings", cfg.MenuShowSettings);
+    sec.AddBool(L"MenuShowExit", cfg.MenuShowExit);
     sec.AddBool(L"GalleryExpandOnClickOnly", cfg.GalleryExpandOnClickOnly);
     sec.AddFloat(L"GalleryTriggerAreaHeight", cfg.GalleryTriggerAreaHeight);
     sec.AddFloat(L"GalleryDwellTime", cfg.GalleryDwellTime);
@@ -5629,7 +5654,7 @@ void SaveConfig() {
             // Debounce: coalesce bursts (dragging sliders, toggling) into
             // one full ini rewrite instead of one per change. Exit path
             // still flushes synchronously via SaveConfigSync().
-            Sleep(350);
+            Sleep(1000);
             DrainPendingConfigSaves();
         });
     }
@@ -5790,6 +5815,31 @@ void LoadConfig() {
         { L"Controls", L"EdgeNavClick",                       &AppConfig::EdgeNavClick,                       true },
         { L"Controls", L"GalleryKeepVisibleOnThumbnailClick", &AppConfig::GalleryKeepVisibleOnThumbnailClick, false },
         { L"Controls", L"GalleryPinned",                      &AppConfig::GalleryPinned,                      false },
+        { L"Controls", L"MenuShowOpen", &AppConfig::MenuShowOpen, true },
+        { L"Controls", L"MenuShowRename", &AppConfig::MenuShowRename, true },
+        { L"Controls", L"MenuShowEdit", &AppConfig::MenuShowEdit, true },
+        { L"Controls", L"MenuShowDelete", &AppConfig::MenuShowDelete, true },
+        { L"Controls", L"MenuShowOpenWith", &AppConfig::MenuShowOpenWith, true },
+        { L"Controls", L"MenuShowCopyPixels", &AppConfig::MenuShowCopyPixels, true },
+        { L"Controls", L"MenuShowCopyFile", &AppConfig::MenuShowCopyFile, true },
+        { L"Controls", L"MenuShowCopyPath", &AppConfig::MenuShowCopyPath, true },
+        { L"Controls", L"MenuShowCrop", &AppConfig::MenuShowCrop, true },
+        { L"Controls", L"MenuShowSuperResolution", &AppConfig::MenuShowSuperResolution, true },
+        { L"Controls", L"MenuShowAiAction", &AppConfig::MenuShowAiAction, true },
+        { L"Controls", L"MenuShowSaveAs", &AppConfig::MenuShowSaveAs, true },
+        { L"Controls", L"MenuShowShowInExplorer", &AppConfig::MenuShowShowInExplorer, true },
+        { L"Controls", L"MenuShowOpenFolder", &AppConfig::MenuShowOpenFolder, true },
+        { L"Controls", L"MenuShowPrint", &AppConfig::MenuShowPrint, true },
+        { L"Controls", L"MenuShowUndo", &AppConfig::MenuShowUndo, true },
+        { L"Controls", L"MenuShowTransform", &AppConfig::MenuShowTransform, true },
+        { L"Controls", L"MenuShowView", &AppConfig::MenuShowView, true },
+        { L"Controls", L"MenuShowColorSpace", &AppConfig::MenuShowColorSpace, true },
+        { L"Controls", L"MenuShowSoftProof", &AppConfig::MenuShowSoftProof, true },
+        { L"Controls", L"MenuShowWallpaper", &AppConfig::MenuShowWallpaper, true },
+        { L"Controls", L"MenuShowSortBy", &AppConfig::MenuShowSortBy, true },
+        { L"Controls", L"MenuShowNavOrder", &AppConfig::MenuShowNavOrder, true },
+        { L"Controls", L"MenuShowSettings", &AppConfig::MenuShowSettings, true },
+        { L"Controls", L"MenuShowExit", &AppConfig::MenuShowExit, true },
         { L"Controls", L"GalleryExpandOnClickOnly",           &AppConfig::GalleryExpandOnClickOnly,           true },
         { L"Controls", L"LoupeEnabled",                       &AppConfig::LoupeEnabled,                       true },
         { L"Controls", L"UseFixedZoom",                       &AppConfig::UseFixedZoom,                       false },
@@ -21079,7 +21129,9 @@ bool HandleHotkeyAction(HWND hwnd, HotkeyAction action) {
         return true;
 
     case HotkeyAction::ToggleGallery:
-        if (g_gallery.GetMode() != GalleryMode::Hidden) {
+        // Only FullGrid toggles off. A pinned filmstrip must not swallow
+        // the first gesture: go straight to the photo wall, pin untouched.
+        if (g_gallery.GetMode() == GalleryMode::FullGrid) {
             g_gallery.Close();
             FinishGallery(hwnd, GalleryFinishKind::Dismiss);
             g_lastOverlayCloseTime = GetTickCount();

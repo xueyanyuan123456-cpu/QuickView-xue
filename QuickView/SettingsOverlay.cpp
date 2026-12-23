@@ -3344,6 +3344,33 @@ void SettingsOverlay::BuildControlTab(SettingsTab& tabControl) {
                 SaveConfig();
             };
             tabControl.items.push_back(std::move(itemPinFilmstrip));
+            AddHeader(tabControl, QvTr(L"Context menu items", L"\u53f3\u952e\u83dc\u5355\u81ea\u5b9a\u4e49", L"\u53f3\u9375\u9078\u55ae\u81ea\u8a02"));
+            AddSimpleToggle(tabControl, QvTr(L"Show: Open", L"\u663e\u793a\uff1a\u6253\u5f00", L"\u986f\u793a\uff1a\u6253\u5f00"), &g_config.MenuShowOpen);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Rename", L"\u663e\u793a\uff1a\u91cd\u547d\u540d", L"\u986f\u793a\uff1a\u91cd\u547d\u540d"), &g_config.MenuShowRename);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Edit", L"\u663e\u793a\uff1a\u7f16\u8f91", L"\u986f\u793a\uff1a\u7f16\u8f91"), &g_config.MenuShowEdit);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Delete", L"\u663e\u793a\uff1a\u5220\u9664", L"\u986f\u793a\uff1a\u5220\u9664"), &g_config.MenuShowDelete);
+            AddSimpleToggle(tabControl, QvTr(L"Show: OpenWith", L"\u663e\u793a\uff1a\u6253\u5f00\u65b9\u5f0f", L"\u986f\u793a\uff1a\u6253\u5f00\u65b9\u5f0f"), &g_config.MenuShowOpenWith);
+            AddSimpleToggle(tabControl, QvTr(L"Show: CopyPixels", L"\u663e\u793a\uff1a\u590d\u5236\u50cf\u7d20", L"\u986f\u793a\uff1a\u590d\u5236\u50cf\u7d20"), &g_config.MenuShowCopyPixels);
+            AddSimpleToggle(tabControl, QvTr(L"Show: CopyFile", L"\u663e\u793a\uff1a\u590d\u5236\u6587\u4ef6", L"\u986f\u793a\uff1a\u590d\u5236\u6587\u4ef6"), &g_config.MenuShowCopyFile);
+            AddSimpleToggle(tabControl, QvTr(L"Show: CopyPath", L"\u663e\u793a\uff1a\u590d\u5236\u8def\u5f84", L"\u986f\u793a\uff1a\u590d\u5236\u8def\u5f84"), &g_config.MenuShowCopyPath);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Crop", L"\u663e\u793a\uff1a\u88c1\u526a", L"\u986f\u793a\uff1a\u88c1\u526a"), &g_config.MenuShowCrop);
+            AddSimpleToggle(tabControl, QvTr(L"Show: SuperResolution", L"\u663e\u793a\uff1aAI \u8d85\u5206\u8fa8\u7387", L"\u986f\u793a\uff1aAI \u8d85\u5206\u8fa8\u7387"), &g_config.MenuShowSuperResolution);
+            AddSimpleToggle(tabControl, QvTr(L"Show: AiAction", L"\u663e\u793a\uff1aAI \u52a8\u4f5c", L"\u986f\u793a\uff1aAI \u52a8\u4f5c"), &g_config.MenuShowAiAction);
+            AddSimpleToggle(tabControl, QvTr(L"Show: SaveAs", L"\u663e\u793a\uff1a\u53e6\u5b58\u4e3a", L"\u986f\u793a\uff1a\u53e6\u5b58\u4e3a"), &g_config.MenuShowSaveAs);
+            AddSimpleToggle(tabControl, QvTr(L"Show: ShowInExplorer", L"\u663e\u793a\uff1a\u5728\u8d44\u6e90\u7ba1\u7406\u5668\u4e2d\u663e\u793a", L"\u986f\u793a\uff1a\u5728\u8d44\u6e90\u7ba1\u7406\u5668\u4e2d\u663e\u793a"), &g_config.MenuShowShowInExplorer);
+            AddSimpleToggle(tabControl, QvTr(L"Show: OpenFolder", L"\u663e\u793a\uff1a\u6253\u5f00\u6587\u4ef6\u5939", L"\u986f\u793a\uff1a\u6253\u5f00\u6587\u4ef6\u5939"), &g_config.MenuShowOpenFolder);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Print", L"\u663e\u793a\uff1a\u6253\u5370", L"\u986f\u793a\uff1a\u6253\u5370"), &g_config.MenuShowPrint);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Undo", L"\u663e\u793a\uff1a\u64a4\u9500", L"\u986f\u793a\uff1a\u64a4\u9500"), &g_config.MenuShowUndo);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Transform", L"\u663e\u793a\uff1a\u53d8\u6362", L"\u986f\u793a\uff1a\u53d8\u6362"), &g_config.MenuShowTransform);
+            AddSimpleToggle(tabControl, QvTr(L"Show: View", L"\u663e\u793a\uff1a\u89c6\u56fe", L"\u986f\u793a\uff1a\u89c6\u56fe"), &g_config.MenuShowView);
+            AddSimpleToggle(tabControl, QvTr(L"Show: ColorSpace", L"\u663e\u793a\uff1a\u8272\u5f69\u7a7a\u95f4", L"\u986f\u793a\uff1a\u8272\u5f69\u7a7a\u95f4"), &g_config.MenuShowColorSpace);
+            AddSimpleToggle(tabControl, QvTr(L"Show: SoftProof", L"\u663e\u793a\uff1a\u6253\u6837\u914d\u7f6e\u6587\u4ef6", L"\u986f\u793a\uff1a\u6253\u6837\u914d\u7f6e\u6587\u4ef6"), &g_config.MenuShowSoftProof);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Wallpaper", L"\u663e\u793a\uff1a\u8bbe\u4e3a\u58c1\u7eb8", L"\u986f\u793a\uff1a\u8bbe\u4e3a\u58c1\u7eb8"), &g_config.MenuShowWallpaper);
+            AddSimpleToggle(tabControl, QvTr(L"Show: SortBy", L"\u663e\u793a\uff1a\u6392\u5e8f\u65b9\u5f0f", L"\u986f\u793a\uff1a\u6392\u5e8f\u65b9\u5f0f"), &g_config.MenuShowSortBy);
+            AddSimpleToggle(tabControl, QvTr(L"Show: NavOrder", L"\u663e\u793a\uff1a\u5bfc\u822a\u987a\u5e8f", L"\u986f\u793a\uff1a\u5bfc\u822a\u987a\u5e8f"), &g_config.MenuShowNavOrder);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Settings", L"\u663e\u793a\uff1a\u8bbe\u7f6e", L"\u986f\u793a\uff1a\u8bbe\u7f6e"), &g_config.MenuShowSettings);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Exit", L"\u663e\u793a\uff1a\u9000\u51fa", L"\u986f\u793a\uff1a\u9000\u51fa"), &g_config.MenuShowExit);
+
 
             m_galleryExpandTriggerIndex = g_config.GalleryExpandOnClickOnly ? 0 : 1;
             SettingsItem itemExpandTrigger = {
@@ -3919,13 +3946,6 @@ void SettingsOverlay::BuildPluginsTab(SettingsTab& tabPlugins) {
     const std::string& curVer = s_cachedCurVer;
 
     const bool isPackaged = SystemInfo::IsPackagedApp();
-    if (!isPackaged && m_activeTab == m_pluginsTabIdx && !pluginHost.IsFetchingManifest()) {
-        static bool s_autoManifestChecked = false;
-        if (!s_autoManifestChecked) {
-            s_autoManifestChecked = true;
-            pluginHost.TriggerManifestFetch();
-        }
-    }
     static int s_pluginViewMode = 0;
     static bool s_pluginViewModeInitialized = false;
     if (isPackaged) {
@@ -4698,14 +4718,6 @@ void SettingsOverlay::BuildPluginsTab(SettingsTab& tabPlugins) {
         // ====================================================================
         const auto& remotePlugins = pluginHost.GetCachedRemoteManifest();
         bool isFetching = pluginHost.IsFetchingManifest();
-
-        if (remotePlugins.empty() && !isFetching) {
-            static bool s_autoFetched = false;
-            if (!s_autoFetched) {
-                s_autoFetched = true;
-                pluginHost.TriggerManifestFetch();
-            }
-        }
 
         // Refresh action button
         SettingsItem itemRefresh = { AppStrings::g.Settings_Label_MarketManifest, OptionType::ActionButton };

@@ -291,6 +291,25 @@ void GalleryOverlay::Update(float deltaTime, HWND hwnd) {
         m_targetScrollLeft = m_scrollLeft;
     }
     
+    // 3b. Vertical smooth scroll + middle-click autoscroll (FullGrid)
+    if (m_autoScroll && m_gridProgress > 0.5f) {
+        float dy = m_autoMouseY - m_autoAnchorY;
+        if (fabsf(dy) > 12.0f) {
+            float vel = (dy - (dy>0?12.0f:-12.0f)) * 14.0f; // px/s, farther = faster
+            m_scrollTop = std::clamp(m_scrollTop + vel * deltaTime, 0.0f, m_maxScroll);
+            m_targetScrollTop = m_scrollTop;
+            repaintNeeded = true;
+        }
+    } else if (m_gridProgress > 0.5f && !m_isLButtonDown) {
+        if (m_targetScrollTop < 0.0f) m_targetScrollTop = m_scrollTop;
+        if (fabsf(m_scrollTop - m_targetScrollTop) > 0.1f) {
+            float speed = g_config.GlassUIAnimations ? 14.0f : 100.0f;
+            m_scrollTop += (m_targetScrollTop - m_scrollTop) * (1.0f - expf(-deltaTime * speed));
+            m_scrollTop = std::clamp(m_scrollTop, 0.0f, m_maxScroll);
+            repaintNeeded = true;
+        }
+    } else { m_targetScrollTop = m_scrollTop; }
+
     // 4. Alpha Transitions for Arrows & Visual Cues
     float targetLeftArrowAlpha = (m_arrowLeftHover && m_gridProgress < 0.2f) ? 1.0f : 0.0f;
     if (fabsf(m_arrowLeftAlpha - targetLeftArrowAlpha) > 0.01f) {
@@ -1503,6 +1522,12 @@ bool GalleryOverlay::OnKeyDown(UINT key) {
     return true;
 }
 
+bool GalleryOverlay::ToggleAutoScroll(int y) {
+    if (!IsVisible() || m_gridProgress <= 0.5f) return false;
+    m_autoScroll = !m_autoScroll;
+    m_autoAnchorY = (float)y; m_autoMouseY = (float)y;
+    return true;
+}
 bool GalleryOverlay::OnMouseWheel(int delta) {
     if (!IsVisible()) return false;
     
@@ -1531,13 +1556,14 @@ bool GalleryOverlay::OnMouseWheel(int delta) {
         m_lastUserScrollTime = GetTickCount(); // Suppress auto-centering while user browses
         m_recenterPending = true;
     } else {
-        m_scrollTop -= delta * 0.5f;
-        m_scrollTop = std::clamp(m_scrollTop, 0.0f, m_maxScroll);
+        if (m_targetScrollTop < 0.0f) m_targetScrollTop = m_scrollTop;
+        m_targetScrollTop = std::clamp(m_targetScrollTop - delta * 0.9f, 0.0f, m_maxScroll);
     }
     return true;
 }
 
 bool GalleryOverlay::OnLButtonDown(int x, int y) {
+    if (m_autoScroll) { m_autoScroll = false; return true; }
     if (!IsVisible()) return false;
     
     float fx = (float)x;
@@ -1696,6 +1722,7 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
 }
 
 bool GalleryOverlay::OnMouseMove(int x, int y) {
+    m_autoMouseY = (float)y;
     if (!IsVisible()) return false;
     
     float fx = (float)x;
@@ -1869,6 +1896,7 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
                 // In grid mode: vertical scroll
                 m_scrollTop = m_dragStartScrollTop - dy;
                 m_scrollTop = std::clamp(m_scrollTop, 0.0f, m_maxScroll);
+                m_targetScrollTop = m_scrollTop;
             }
             changed = true;
         }

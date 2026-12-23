@@ -15137,6 +15137,7 @@ SKIP_EDGE_NAV:;
             return 0;
         }
 
+        { POINT ptG = { (short)LOWORD(lParam), (short)HIWORD(lParam) }; if (g_gallery.ToggleAutoScroll(ptG.y)) { RequestRepaint(PaintLayer::Gallery); return 0; } }
         { POINT ptFav = { (short)LOWORD(lParam), (short)HIWORD(lParam) }; if (FavFloatHit(hwnd, ptFav)) { g_favFloatDragging = true; g_config.FavFloatX = (float)ptFav.x; g_config.FavFloatY = (float)ptFav.y; SetCapture(hwnd); RequestRepaint(PaintLayer::Static); return 0; } }
         g_mouseHoldConsumedMask &= ~MouseModMask::HoldMiddle;
 

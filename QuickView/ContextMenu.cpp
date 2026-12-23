@@ -39,8 +39,6 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
     // File-presence only here: GetSrPluginInstallState() LoadLibrary's the
     // 19 MB ncnn/Vulkan plugin and runs qvx_init, which must not happen on
     // every right-click (crash/delay risk). Real load happens on SR click.
-    static bool s_srPresent = false; static DWORD s_srCheckTick = 0;
-    if (GetTickCount() - s_srCheckTick > 2000) { s_srCheckTick = GetTickCount(); s_srPresent = QuickView::PluginHost::Instance().IsSrPluginFilePresent(); }
 
     // ========================================================
     // Top Action Row (4 buttons)

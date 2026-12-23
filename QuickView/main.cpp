@@ -5486,6 +5486,8 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddBool(L"MenuShowNavOrder", cfg.MenuShowNavOrder);
     sec.AddBool(L"MenuShowSettings", cfg.MenuShowSettings);
     sec.AddBool(L"MenuShowExit", cfg.MenuShowExit);
+    sec.AddBool(L"HddOptimize", cfg.HddOptimize);
+    sec.AddBool(L"NavSlideAnim", cfg.NavSlideAnim);
     sec.AddBool(L"GalleryExpandOnClickOnly", cfg.GalleryExpandOnClickOnly);
     sec.AddFloat(L"GalleryTriggerAreaHeight", cfg.GalleryTriggerAreaHeight);
     sec.AddFloat(L"GalleryDwellTime", cfg.GalleryDwellTime);
@@ -5840,6 +5842,8 @@ void LoadConfig() {
         { L"Controls", L"MenuShowNavOrder", &AppConfig::MenuShowNavOrder, true },
         { L"Controls", L"MenuShowSettings", &AppConfig::MenuShowSettings, true },
         { L"Controls", L"MenuShowExit", &AppConfig::MenuShowExit, true },
+        { L"Controls", L"HddOptimize", &AppConfig::HddOptimize, true },
+        { L"Controls", L"NavSlideAnim", &AppConfig::NavSlideAnim, true },
         { L"Controls", L"GalleryExpandOnClickOnly",           &AppConfig::GalleryExpandOnClickOnly,           true },
         { L"Controls", L"LoupeEnabled",                       &AppConfig::LoupeEnabled,                       true },
         { L"Controls", L"UseFixedZoom",                       &AppConfig::UseFixedZoom,                       false },
@@ -9758,6 +9762,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, [[maybe_unused]] LPWSTR lpCm
                  policy.lookAheadCount = 10;
                  break;
          }
+         if (g_config.HddOptimize) { policy.enablePrefetch = true; if (policy.lookAheadCount < 12) policy.lookAheadCount = 12; if (policy.maxCacheMemory < 1024ULL*1024*1024) policy.maxCacheMemory = 1024ULL*1024*1024; }
          g_imageEngine->SetPrefetchPolicy(policy);
     }
 
@@ -19324,6 +19329,7 @@ void NavigateEdge(HWND hwnd, bool toLast) {
             QuickView::BrowseDirection browseDir = toLast
                 ? QuickView::BrowseDirection::FORWARD
                 : QuickView::BrowseDirection::BACKWARD;
+            if (g_config.NavSlideAnim) GetPaneContext(PaneSlot::Primary).view.PanX = (float)direction * 80.0f;
             LoadImageAsync(hwnd, path, true, browseDir);
             MarkCompareDirty();
         }

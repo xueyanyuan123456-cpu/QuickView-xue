@@ -1598,6 +1598,7 @@ void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favori
             }
             sink->EndFigure(D2D1_FIGURE_END_CLOSED); sink->Close();
             dc->FillGeometry(geo.Get(), star.Get());
+            dc->EndDraw(); dc->SetTarget(nullptr);
             surf->EndDraw();
         }
         m_favVisual->SetContent(m_favSurface.Get());

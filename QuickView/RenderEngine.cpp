@@ -3250,6 +3250,54 @@ HRESULT CRenderEngine::GenerateSuperResolutionTexture(
 ) {
   if (!outTexture) return E_POINTER;
   *outTexture = nullptr;
+  if (!m_computeEngine || !m_computeEngine->IsAvailable() || !frame.pixels ||
+      frame.width == 0 || frame.height == 0) return E_FAIL;
+
+  // Zero-D3D worker path for 8-bit frames: CPU pixels -> plugin -> upload
+  // under GPU mutex. Worker-thread Copy/Map/compute crashes in d3d11.dll
+  // on systems with OBS/RTSS hooks despite multithread protection.
+  if (QuickView::PluginHost::Instance().IsSrPluginEnabled() &&
+      (frame.format == QuickView::PixelFormat::BGRA8888 ||
+       frame.format == QuickView::PixelFormat::BGRX8888 ||
+       frame.format == QuickView::PixelFormat::RGBA8888)) {
+    float ms = QuickView::PluginHost::Instance().GetCurrentSrModelScale();
+    uint32_t mult = (ms >= 3.0f) ? 4 : 2;
+    if (targetScale >= 3.5f) mult = 4; else if (targetScale >= 2.5f) mult = 3;
+    uint32_t tw = (uint32_t)frame.width * mult, th = (uint32_t)frame.height * mult;
+    std::vector<uint8_t> inPx((size_t)frame.width * frame.height * 4);
+    for (uint32_t y = 0; y < frame.height; ++y) {
+      const uint8_t* src = frame.pixels + (size_t)y * frame.stride;
+      uint8_t* dst = inPx.data() + (size_t)y * frame.width * 4;
+      memcpy(dst, src, (size_t)frame.width * 4);
+      if (frame.format == QuickView::PixelFormat::RGBA8888)
+        for (uint32_t x = 0; x < frame.width; ++x) std::swap(dst[x*4], dst[x*4+2]);
+      if (frame.format == QuickView::PixelFormat::BGRX8888)
+        for (uint32_t x = 0; x < frame.width; ++x) dst[x*4+3] = 255;
+    }
+    std::vector<uint8_t> outPx((size_t)tw * th * 4);
+    auto cancelWrapper = [](void* ctx) -> bool {
+      auto* pred = static_cast<QuickView::SimplePredicate*>(ctx);
+      return pred && (*pred)();
+    };
+    int32_t r = QuickView::PluginHost::Instance().ExecuteSrUpscalePixels(
+        m_computeEngine->GetD3DDevice(), inPx.data(), frame.width, frame.height,
+        outPx.data(), tw, th,
+        checkCancel ? cancelWrapper : nullptr,
+        checkCancel ? &checkCancel : nullptr, onProgress, progressUserData);
+    if (r != 0) return (HRESULT)r;
+    std::lock_guard<std::recursive_mutex> lock(m_gpuContextMutex);
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = tw; desc.Height = th; desc.MipLevels = 1; desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM; desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+    D3D11_SUBRESOURCE_DATA init{ outPx.data(), tw * 4, 0 };
+    ComPtr<ID3D11Texture2D> tex;
+    HRESULT hr = m_computeEngine->GetD3DDevice()->CreateTexture2D(&desc, &init, &tex);
+    if (FAILED(hr)) return hr;
+    *outTexture = tex.Detach();
+    return S_OK;
+  }
 
   ComPtr<ID3D11Texture2D> pSrcTex;
   {

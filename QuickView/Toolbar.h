@@ -79,6 +79,7 @@ public:
     void Init(ID2D1RenderTarget* pRT);
     void UpdateLayout(float winW, float winH);
     void Render(ID2D1RenderTarget* pRT);
+    void RenderFavFloat(ID2D1RenderTarget* pRT);
     void SetUIScale(float scale);
     // Interaction
     bool OnMouseMove(float x, float y);

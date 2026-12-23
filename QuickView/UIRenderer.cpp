@@ -905,6 +905,7 @@ void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
         g_toolbar.SetGeekGlassData(m_bgCommandList.Get(), m_compEngine ? m_compEngine->GetScreenTransform() : D2D1::Matrix3x2F::Identity());
         g_toolbar.Render(dc);
     }
+    if (!isAnyOverlayActive) g_toolbar.RenderFavFloat(dc);
 
     // ExportPanel (Save As Panel - Rendered on top of overlay mask and toolbar)
     if (QuickView::ExportPanel::GetInstance().IsVisible()) {

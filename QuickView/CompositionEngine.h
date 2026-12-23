@@ -267,8 +267,8 @@ private:
     LayerData m_staticLayer;
     LayerData m_dynamicLayer;
     LayerData m_galleryLayer;
-    ComPtr<IDCompositionVisual2> m_favVisual;
-    ComPtr<IDCompositionVisual2> m_favYellowVisual;
+    ComPtr<IDCompositionVisual3> m_favVisual;
+    ComPtr<IDCompositionVisual3> m_favYellowVisual;
     ComPtr<IDCompositionSurface> m_favSurface;
     ComPtr<IDCompositionSurface> m_favYellowSurface;
     ComPtr<IDCompositionScaleTransform> m_favScale;

@@ -1582,7 +1582,6 @@ void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favori
             ComPtr<ID2D1SolidColorBrush> brush;
             D2D1_COLOR_F ac = accent; ac.a = 1.0f;
             dc->CreateSolidColorBrush(ac, &brush);
-            float r = S*0.5f * (size/ (float)S) * ((float)S/size); // full surface circle scaled by transform
             dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(S*0.5f,S*0.5f), S*0.5f, S*0.5f), brush.Get());
             ComPtr<ID2D1SolidColorBrush> star;
             dc->CreateSolidColorBrush(v ? D2D1::ColorF(1.0f,0.84f,0.0f,1.0f) : D2D1::ColorF(1,1,1,1), &star);

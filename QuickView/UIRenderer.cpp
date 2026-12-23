@@ -912,6 +912,15 @@ void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
         float cy = g_config.FavFloatY >= 0 ? std::clamp(g_config.FavFloatY, sz*0.5f, (float)m_height - sz*0.5f) : (float)m_height - sz*0.5f - 28.0f;
         extern bool g_favAnimate;
         bool fav = QuickView::Favorites::Contains(GetPaneContext(PaneSlot::Primary).path);
+        { // D2D fallback under DComp visual: guarantees visibility
+          ComPtr<ID2D1SolidColorBrush> fb; D2D1_COLOR_F ac=themePal.accentFill; ac.a=1.0f; dc->CreateSolidColorBrush(ac,&fb);
+          dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx,cy),sz*0.5f,sz*0.5f),fb.Get());
+          ComPtr<ID2D1SolidColorBrush> sb; dc->CreateSolidColorBrush(fav?D2D1::ColorF(1.0f,0.84f,0.0f,1.0f):D2D1::ColorF(1,1,1,1),&sb);
+          ComPtr<ID2D1PathGeometry> geo; ComPtr<ID2D1Factory> fac; dc->GetFactory(&fac); fac->CreatePathGeometry(&geo);
+          ComPtr<ID2D1GeometrySink> sink; geo->Open(&sink);
+          for(int i=0;i<10;i++){ double ang=-3.14159265/2+i*3.14159265/5; float rad=(i%2==0)?sz*0.26f:sz*0.105f; D2D1_POINT_2F pt=D2D1::Point2F(cx+(float)cos(ang)*rad,cy+(float)sin(ang)*rad); if(i==0)sink->BeginFigure(pt,D2D1_FIGURE_BEGIN_FILLED); else sink->AddLine(pt); }
+          sink->EndFigure(D2D1_FIGURE_END_CLOSED); sink->Close(); dc->FillGeometry(geo.Get(),sb.Get());
+        }
         m_compEngine->SetFavButton(cx, cy, sz, fav, g_favAnimate, themePal.accentFill);
         g_favAnimate = false;
     } else if (m_compEngine) {

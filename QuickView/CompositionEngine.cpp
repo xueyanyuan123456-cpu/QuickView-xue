@@ -1575,8 +1575,15 @@ void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favori
             auto& surf = v ? m_favYellowSurface : m_favSurface;
             surf.Reset();
             m_device->CreateSurface(S, S, kUiSurfaceFormat, DXGI_ALPHA_MODE_PREMULTIPLIED, &surf);
-            ID2D1DeviceContext* dc = BeginDrawHelper(surf.Get(), kUiSurfaceFormat);
-            if (!dc) continue;
+            // Own context: SetFavButton is called mid static-layer draw, must not hijack m_pendingContext
+            ComPtr<ID2D1DeviceContext> favDc; m_d2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &favDc);
+            POINT off{}; ComPtr<IDXGISurface> dxgi;
+            if (!favDc || FAILED(surf->BeginDraw(nullptr, IID_PPV_ARGS(&dxgi), &off))) continue;
+            D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET|D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1::PixelFormat(kUiSurfaceFormat, D2D1_ALPHA_MODE_PREMULTIPLIED));
+            ComPtr<ID2D1Bitmap1> target; favDc->CreateBitmapFromDxgiSurface(dxgi.Get(), &props, &target);
+            favDc->SetTarget(target.Get()); favDc->BeginDraw();
+            favDc->SetTransform(D2D1::Matrix3x2F::Translation((float)off.x,(float)off.y));
+            ID2D1DeviceContext* dc = favDc.Get();
             dc->Clear(D2D1::ColorF(0,0,0,0));
             ComPtr<ID2D1SolidColorBrush> brush;
             D2D1_COLOR_F ac = accent; ac.a = 1.0f;

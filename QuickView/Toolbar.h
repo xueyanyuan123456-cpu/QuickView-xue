@@ -50,7 +50,8 @@ enum class ToolbarButtonID {
     CropSave,
     CropCancel,
     // Favorites (appended to keep the 64-bit responsive-hide mask valid)
-    Favorite
+    Favorite,
+    FavoritesOpen
 };
 
 struct ToolbarButton {

@@ -5488,6 +5488,7 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddBool(L"MenuShowExit", cfg.MenuShowExit);
     sec.AddBool(L"HddOptimize", cfg.HddOptimize);
     sec.AddBool(L"NavSlideAnim", cfg.NavSlideAnim);
+    sec.AddFloat(L"ToolbarScale", cfg.ToolbarScale);
     sec.AddBool(L"GalleryExpandOnClickOnly", cfg.GalleryExpandOnClickOnly);
     sec.AddFloat(L"GalleryTriggerAreaHeight", cfg.GalleryTriggerAreaHeight);
     sec.AddFloat(L"GalleryDwellTime", cfg.GalleryDwellTime);
@@ -5955,6 +5956,7 @@ void LoadConfig() {
         { L"View",     L"BorderIndicatorCustomG",     &AppConfig::BorderIndicatorCustomG,     L"0.6",   1.0f,  0.0f },
         { L"View",     L"BorderIndicatorCustomB",     &AppConfig::BorderIndicatorCustomB,     L"1.0",   1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetX",           &AppConfig::NavigatorOffsetX,           L"12.0",  1.0f,  0.0f },
+        { L"Controls", L"ToolbarScale",               &AppConfig::ToolbarScale,               L"1.0",   1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetY",           &AppConfig::NavigatorOffsetY,           L"44.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelX",                 &AppConfig::InfoPanelX,                 L"16.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelY",                 &AppConfig::InfoPanelY,                 L"32.0",  1.0f,  0.0f },
@@ -16199,6 +16201,9 @@ SKIP_EDGE_NAV:;
                     InvalidateRect(hwnd, nullptr, FALSE); // Force Paint
                     break;
                 }
+                case ToolbarButtonID::FavoritesOpen:
+                    OnGalleryFavoritesButton();
+                    break;
                 case ToolbarButtonID::Gallery:
                     HandleHotkeyAction(hwnd, HotkeyAction::ToggleGallery);
                     break;

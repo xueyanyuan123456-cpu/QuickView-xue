@@ -31,6 +31,7 @@ Toolbar::Toolbar() {
       {ToolbarButtonID::LockSize, Icons::Lock, {}, true, false},
       {ToolbarButtonID::Gallery, Icons::Gallery, {}, true},
       {ToolbarButtonID::Favorite, Icons::Star, {}, true, false},
+      {ToolbarButtonID::FavoritesOpen, Icons::Gallery, {}, true, false},
 
       {ToolbarButtonID::Exif, Icons::Info, {}, true, false},
       {ToolbarButtonID::RawToggle, Icons::Raw, {}, false, false},
@@ -78,6 +79,7 @@ Toolbar::Toolbar() {
 Toolbar::~Toolbar() {}
 
 void Toolbar::SetUIScale(float scale) {
+  scale *= g_config.ToolbarScale;
   if (scale < 0.75f)
     scale = 0.75f;
   if (scale > 4.0f)

@@ -3257,6 +3257,7 @@ void SettingsOverlay::BuildControlTab(SettingsTab& tabControl) {
         AddHeader(tabControl, AppStrings::g.Settings_Header_Mouse);
         AddSimpleToggle(tabControl, QvTr(L"HDD Optimize", L"\u673a\u68b0\u786c\u76d8\u4f18\u5316", L"\u6a5f\u68b0\u786c\u789f\u512a\u5316"), &g_config.HddOptimize);
         AddSimpleToggle(tabControl, QvTr(L"Slide Animation", L"\u5207\u56fe\u6ed1\u52a8\u52a8\u753b", L"\u5207\u5716\u6ed1\u52d5\u52d5\u756b"), &g_config.NavSlideAnim);
+        { SettingsItem it{QvTr(L"Toolbar Size", L"\u5de5\u5177\u680f\u5927\u5c0f", L"\u5de5\u5177\u5217\u5927\u5c0f"), OptionType::Slider, nullptr, &g_config.ToolbarScale}; it.minVal=0.7f; it.maxVal=1.6f; it.displayFormat=L"%.2f x"; tabControl.items.push_back(std::move(it)); }
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_InvertWheel, &g_config.InvertWheel);
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_InvertButtons, &g_config.InvertXButton);
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_MouseAnchorZoom, &g_config.MouseAnchoredWindowZoom);

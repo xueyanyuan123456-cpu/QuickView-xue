@@ -1425,7 +1425,8 @@ struct AppConfig {
     bool MenuShowSettings = true;
     bool MenuShowExit = true;
     bool HddOptimize = true;        // HDD sequential prefetch boost
-    bool NavSlideAnim = true;       // iOS-like slide animation on navigate        // Persist the pinned (always-visible) filmstrip state
+    bool NavSlideAnim = true;
+    float ToolbarScale = 1.0f;       // iOS-like slide animation on navigate        // Persist the pinned (always-visible) filmstrip state
     float GalleryTriggerAreaHeight = 20.0f; // Auto hover trigger zone height in logical pixels (5 ~ 100)
     float GalleryDwellTime = 0.18f;        // Dwell time for hotspot hover / expand hotspot in seconds (0.05 ~ 2.0)
     float GalleryExitDelay = 0.80f;        // Exit dismissal delay in seconds (0.10 ~ 3.0)

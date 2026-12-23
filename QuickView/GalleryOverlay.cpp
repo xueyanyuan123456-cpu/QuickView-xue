@@ -293,13 +293,18 @@ void GalleryOverlay::Update(float deltaTime, HWND hwnd) {
     
     // 3b. Vertical smooth scroll + middle-click autoscroll (FullGrid)
     if (m_autoScroll && m_gridProgress > 0.5f) {
+        // Poll real cursor: mouse-move routing may not reach us over thumbnails
+        if (hwnd) { POINT cp; if (GetCursorPos(&cp) && ScreenToClient(hwnd, &cp)) m_autoMouseY = (float)cp.y; }
         float dy = m_autoMouseY - m_autoAnchorY;
-        if (fabsf(dy) > 4.0f) {
-            float vel = (dy - (dy>0?4.0f:-4.0f)) * 30.0f * g_config.GalleryScrollSpeed; // px/s, farther = faster
-            m_scrollTop = std::clamp(m_scrollTop + vel * deltaTime, 0.0f, m_maxScroll);
+        float ady = fabsf(dy);
+        if (ady > 6.0f) {
+            float t = ady - 6.0f;
+            float vel = (dy > 0 ? 1.0f : -1.0f) * (t * 6.0f + t * t * 0.08f) * g_config.GalleryScrollSpeed;
+            float dt = std::min(deltaTime, 0.05f);
+            m_scrollTop = std::clamp(m_scrollTop + vel * dt, 0.0f, m_maxScroll);
             m_targetScrollTop = m_scrollTop;
-            repaintNeeded = true;
         }
+        repaintNeeded = true; // keep frame loop alive while autoscrolling
     } else if (m_gridProgress > 0.5f && !m_isLButtonDown) {
         if (m_targetScrollTop < 0.0f) m_targetScrollTop = m_scrollTop;
         if (fabsf(m_scrollTop - m_targetScrollTop) > 0.1f) {

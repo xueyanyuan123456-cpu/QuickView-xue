@@ -14023,7 +14023,8 @@ case WM_DESTROY: {
      // Mouse Interaction
      case WM_MOUSEMOVE: {
         if (g_favFloatDragging) { g_config.FavFloatX = (float)(short)LOWORD(lParam); g_config.FavFloatY = (float)(short)HIWORD(lParam); RequestRepaint(PaintLayer::Static); return 0; }
-          g_currentCursor = LoadCursor(nullptr, IDC_ARROW);
+          g_currentCursor = LoadCursor(nullptr, g_gallery.IsAutoScrolling() ? IDC_SIZENS : IDC_ARROW);
+          if (g_gallery.IsAutoScrolling()) SetCursor(g_currentCursor);
           POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
           if (g_cropState.IsActive) {
                auto hitCapsule = [pt](const D2D1_RECT_F& r) {

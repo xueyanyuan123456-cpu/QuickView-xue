@@ -54,6 +54,11 @@ Favoriting is no longer a static icon swap:
 ### 🎞️ iOS-Style Slide Animation
 Switching images now slides with a smooth, nonlinear ease-out — tap for a gentle glide, hold the arrow key and images flow continuously without drifting off-center. Implemented with DirectComposition native animation, toggleable in Settings → Controls.
 
+### 🖱️ Smooth Gallery Scrolling & Middle-Click Autoscroll
+- Full-grid gallery scrolling is smoothly interpolated instead of jumping per wheel notch
+- **Gallery scroll distance** slider in Settings → Controls (0.3×–4.0×, default 1.6×)
+- **Middle-click** inside the gallery starts browser-style autoscroll: move the mouse away from the anchor to scroll, farther means faster, with an anchor indicator and up/down cursor; click again to stop. Outside the gallery, middle-click keeps your own binding (e.g. fullscreen)
+
 ### 🖥️ Open Maximized (Window Fullscreen)
 A new **"Open maximized"** option in Settings → Interface, sitting above the existing fullscreen option, with the same choices (Off / Large images only / All images). The two options are mutually exclusive — enabling one automatically greys out the other.
 

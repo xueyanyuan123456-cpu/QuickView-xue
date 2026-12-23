@@ -1563,8 +1563,7 @@ void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favori
     bool needDraw = !m_favVisual || fabsf(m_favSize - size) > 0.5f ||
         fabsf(m_favAccent.r-accent.r)>0.01f || fabsf(m_favAccent.g-accent.g)>0.01f || fabsf(m_favAccent.b-accent.b)>0.01f;
     if (!m_favVisual) {
-        m_device->CreateVisual(&m_favVisual);
-        m_device->CreateVisual(&m_favYellowVisual);
+        ComPtr<IDCompositionVisual2> v1,v2; m_device->CreateVisual(&v1); m_device->CreateVisual(&v2); v1.As(&m_favVisual); v2.As(&m_favYellowVisual);
         m_device->CreateScaleTransform(&m_favScale);
         m_favScale->SetCenterX(S*0.5f); m_favScale->SetCenterY(S*0.5f);
         m_rootVisual->AddVisual(m_favVisual.Get(), TRUE, m_dynamicLayer.visual.Get());

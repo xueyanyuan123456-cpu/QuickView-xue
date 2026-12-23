@@ -1631,7 +1631,6 @@ FireAndForget UpdateCompareLeftHistogramAsync(HWND hwnd, std::wstring path);
 void RefreshImageDisplay(HWND hwnd);
 void ReloadCurrentImage(HWND hwnd);
 void Navigate(HWND hwnd, int direction);
-static float g_slideOffset = 0.0f; static float g_slideVel = 0.0f; static DWORD g_slideLastTick = 0;
 void NavigateEdge(HWND hwnd, bool toLast);
 void RebuildInfoGrid(); // Fwd decl
 void ProcessEngineEvents(HWND hwnd);
@@ -8245,8 +8244,7 @@ void SyncDCompState([[maybe_unused]] HWND hwnd, float winW, float winH, [[maybe_
 
             float displayZoom = targetZoom;
             float displayPanX = GetPaneContext(PaneSlot::Primary).view.PanX;
-            if (g_config.NavSlideAnim && (fabsf(g_slideOffset) > 0.01f || fabsf(g_slideVel) > 0.01f)) { DWORD nowTick = GetTickCount(); float dt = (float)(nowTick - g_slideLastTick) / 1000.0f; if (dt > 0.05f) dt = 0.05f; if (dt <= 0) dt = 0.004f; g_slideLastTick = nowTick; float accel = -350.0f * g_slideOffset - 34.0f * g_slideVel; g_slideVel += accel * dt; g_slideOffset += g_slideVel * dt; displayPanX += g_slideOffset; displayZoom *= 1.0f - 0.02f * (fabsf(g_slideOffset) / 260.0f); }
-            float displayPanY = GetPaneContext(PaneSlot::Primary).view.PanY;
+                        float displayPanY = GetPaneContext(PaneSlot::Primary).view.PanY;
             
             const ImageID currentImageId = g_currentImageId.load(std::memory_order_acquire);
             if (AppContext::GetInstance().SmoothZoom.Active) {
@@ -13214,7 +13212,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_TIMER: {
-        if (wParam == 997) { if (fabsf(g_slideOffset) < 0.5f && fabsf(g_slideVel) < 5.0f) { g_slideOffset = 0; g_slideVel = 0; KillTimer(hwnd, 997); } RequestRepaint(PaintLayer::Image); return 0; }
         if (wParam == IDT_SLIDESHOW) {
             if (g_slideshowState.IsActive && g_slideshowState.IsPlaying) {
                 if (CheckUnsavedChanges(hwnd, QuickView::PendingAction::NavigateNext)) {
@@ -19347,7 +19344,7 @@ void NavigateEdge(HWND hwnd, bool toLast) {
 }
 
 void Navigate(HWND hwnd, int direction) {
-    if (g_config.NavSlideAnim) { g_slideOffset += (float)direction * 160.0f; if (g_slideOffset > 260.0f) g_slideOffset = 260.0f; if (g_slideOffset < -260.0f) g_slideOffset = -260.0f; g_slideLastTick = GetTickCount(); SetTimer(hwnd, 997, 4, nullptr); }
+    if (g_config.NavSlideAnim && g_compEngine) g_compEngine->AnimateSlide((float)direction * 160.0f);
     if (g_cropState.IsActive) return; // Natively block any interface-triggered navigation in crop mode
     if (GetPaneContext(PaneSlot::Primary).navigator.Count() <= 0) return;
     QuickView::PendingAction pending = (direction > 0) ? QuickView::PendingAction::NavigateNext : QuickView::PendingAction::NavigatePrev;

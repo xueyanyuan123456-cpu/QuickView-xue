@@ -1205,7 +1205,7 @@ HRESULT CompositionEngine::UpdateTransformMatrix(VisualState vs, float /*winW*/,
     if (targetChanged) {
         m_scaleTransform->SetScaleX(targetScaleX);
         m_scaleTransform->SetScaleY(targetScaleY);
-        m_translateTransform->SetOffsetX(effectivePanX);
+        if (GetTickCount() >= m_slideAnimEndTick) m_translateTransform->SetOffsetX(effectivePanX);
         m_translateTransform->SetOffsetY(effectivePanY);
     }
     
@@ -1549,4 +1549,17 @@ void CompositionEngine::SetWebViewProxyOpacity(float opacity) {
             SetVisualOpacitySafe(activeLayer.visual.Get(), opacity);
         }
     }
+}
+
+void CompositionEngine::AnimateSlide(float fromOffset) {
+    if (!m_device || !m_translateTransform) return;
+    ComPtr<IDCompositionAnimation> anim;
+    if (FAILED(m_device->CreateAnimation(&anim)) || !anim) return;
+    const double T = 0.28;
+    float A = fromOffset;
+    anim->AddCubic(0.0, A, (float)(-3.0 * A / T), (float)(3.0 * A / (T * T)), (float)(-A / (T * T * T)));
+    anim->End(T, 0.0f);
+    m_translateTransform->SetOffsetX(anim.Get());
+    m_slideAnimEndTick = GetTickCount() + 300;
+    m_device->Commit();
 }

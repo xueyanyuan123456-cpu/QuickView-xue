@@ -81,6 +81,7 @@ public:
     // winW/H: Window Viewport Size
     // panX/Y: Screen Space Panning Offsets
     HRESULT UpdateTransformMatrix(VisualState vs, float winW, float winH, float zoom, float panX, float panY);
+    void AnimateSlide(float fromOffset);
     
     // ===== UI Layer Drawing =====
     ID2D1DeviceContext* BeginLayerUpdate(UILayer layer, const RECT* dirtyRect = nullptr);
@@ -294,4 +295,5 @@ private:
 
     // [Overlay Mode] Root visual opacity (1.0 = fully opaque)
     float m_rootOpacity = 1.0f;
+    DWORD m_slideAnimEndTick = 0;
 };

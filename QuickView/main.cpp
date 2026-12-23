@@ -19329,7 +19329,7 @@ void NavigateEdge(HWND hwnd, bool toLast) {
             QuickView::BrowseDirection browseDir = toLast
                 ? QuickView::BrowseDirection::FORWARD
                 : QuickView::BrowseDirection::BACKWARD;
-            if (g_config.NavSlideAnim) GetPaneContext(PaneSlot::Primary).view.PanX = (float)direction * 80.0f;
+            if (g_config.NavSlideAnim) GetPaneContext(PaneSlot::Primary).view.PanX = toLast ? 80.0f : -80.0f;
             LoadImageAsync(hwnd, path, true, browseDir);
             MarkCompareDirty();
         }

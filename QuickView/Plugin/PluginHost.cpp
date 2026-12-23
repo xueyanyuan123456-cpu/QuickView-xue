@@ -332,6 +332,13 @@ std::wstring PluginHost::ResolveEffectiveSrPluginPath(std::wstring* pOutRelative
     return absConfigured;
 }
 
+bool PluginHost::IsSrPluginFilePresent() const {
+    if (m_hSrModule) return true;
+    std::wstring fullPath = ResolveEffectiveSrPluginPath();
+    DWORD attrs = GetFileAttributesW(fullPath.c_str());
+    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
 PluginInstallState PluginHost::GetSrPluginInstallState() const {
     std::lock_guard<std::recursive_mutex> lock(m_srMutex);
     if (m_installCacheValid && !m_cachedResolvedPath.empty()) {
@@ -364,34 +371,46 @@ PluginInstallState PluginHost::GetSrPluginInstallState() const {
         return PluginInstallState::NotInstalled;
     }
 
-    HMODULE hMod = LoadLibraryExW(fullPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-    if (!hMod) {
-        hMod = LoadLibraryW(fullPath.c_str());
+    // Never LoadLibrary the plugin just to probe install state: qvx_init
+    // in the ncnn/Vulkan plugin can crash the whole process (observed
+    // 0xc0000005 inside sr_ncnn_vulkan.qvx), which made right-click and
+    // Settings crash. Read id/version from manifest.json beside the .qvx.
+    std::string installedVer;
+    std::string pluginId;
+    {
+        std::wstring manifestPath = fullPath;
+        size_t slash = manifestPath.find_last_of(L"\\/");
+        manifestPath = (slash == std::wstring::npos) ? L"manifest.json"
+                                                     : manifestPath.substr(0, slash + 1) + L"manifest.json";
+        HANDLE hFile = CreateFileW(manifestPath.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (hFile != INVALID_HANDLE_VALUE) {
+            char buf[8192] = {};
+            DWORD read = 0;
+            if (ReadFile(hFile, buf, sizeof(buf) - 1, &read, nullptr) && read > 0) {
+                std::string json(buf, read);
+                auto jsonStr = [&json](const char* key) -> std::string {
+                    std::string pat = std::string("\"") + key + "\"";
+                    size_t k = json.find(pat);
+                    if (k == std::string::npos) return {};
+                    size_t colon = json.find(':', k + pat.size());
+                    if (colon == std::string::npos) return {};
+                    size_t q1 = json.find('"', colon);
+                    if (q1 == std::string::npos) return {};
+                    size_t q2 = json.find('"', q1 + 1);
+                    if (q2 == std::string::npos) return {};
+                    return json.substr(q1 + 1, q2 - q1 - 1);
+                };
+                pluginId = jsonStr("id");
+                installedVer = jsonStr("version");
+            }
+            CloseHandle(hFile);
+        }
     }
-    if (!hMod) return PluginInstallState::NotInstalled;
-
-    auto pfnInit = reinterpret_cast<QVX_InitFn>(GetProcAddress(hMod, "qvx_init"));
-    auto pfnShutdown = reinterpret_cast<QVX_ShutdownFn>(GetProcAddress(hMod, "qvx_shutdown"));
-    if (!pfnInit) {
-        FreeLibrary(hMod);
-        return PluginInstallState::NotInstalled;
-    }
-
-    const QVX_PluginHeader* header = nullptr;
-    if (!pfnInit(&header) || !header || header->abi_version != QVX_ABI_VERSION) {
-        if (pfnShutdown) pfnShutdown();
-        FreeLibrary(hMod);
-        return PluginInstallState::NotInstalled;
-    }
-
-    std::string installedVer = (header->version_str) ? header->version_str : "";
-    std::string pluginId = (header->plugin_id) ? header->plugin_id : "";
-    if (pfnShutdown) pfnShutdown();
-    FreeLibrary(hMod);
 
     m_cachedResolvedPath = fullPath;
     m_cachedInstalledVersion = installedVer;
-    m_cachedInstallState = (pluginId == "com.quickview.sr.ncnn_vulkan" &&
+    m_cachedInstallState = (pluginId == "com.quickview.sr.ncnn_vulkan" && !installedVer.empty() &&
                             ComparePluginVersions(QVX_OFFICIAL_SR_PLUGIN_VERSION, installedVer) > 0)
         ? PluginInstallState::UpdateAvailable
         : PluginInstallState::Installed;
@@ -447,6 +466,36 @@ bool PluginHost::EnsureSrModuleLoaded() {
     DWORD attrs = GetFileAttributesW(fullPath.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
         return false;
+    }
+
+    // Crash isolation: probe the plugin in a throwaway child process
+    // first. The shipped sr_ncnn_vulkan.qvx can AV inside its static
+    // initializers/qvx_init on some systems; that must never kill the
+    // viewer. Only load in-process after the probe exits cleanly.
+    {
+        static std::wstring s_probedPath;
+        static bool s_probeOk = false;
+        if (s_probedPath != fullPath) {
+            s_probedPath = fullPath;
+            s_probeOk = false;
+            wchar_t exePath[MAX_PATH * 2]{};
+            if (GetModuleFileNameW(nullptr, exePath, static_cast<DWORD>(std::size(exePath))) > 0) {
+                std::wstring cmd = L"\"" + std::wstring(exePath) + L"\" --qvx-probe \"" + fullPath + L"\"";
+                STARTUPINFOW si{}; si.cb = sizeof(si);
+                PROCESS_INFORMATION pi{};
+                if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
+                                   CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                    DWORD wait = WaitForSingleObject(pi.hProcess, 15000);
+                    DWORD exitCode = 1;
+                    if (wait == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &exitCode);
+                    else TerminateProcess(pi.hProcess, 1);
+                    CloseHandle(pi.hThread);
+                    CloseHandle(pi.hProcess);
+                    s_probeOk = (wait == WAIT_OBJECT_0 && exitCode == 0);
+                }
+            }
+        }
+        if (!s_probeOk) return false;
     }
 
     if (!m_hSrModule) {
@@ -570,6 +619,51 @@ void PluginHost::SyncDynamicParamsToContext() {
     for (const auto& kv : m_dynamicParams) {
         m_srVTable->set_param_value(m_srContext, kv.first.c_str(), kv.second);
     }
+}
+
+
+std::vector<SrModelEntry> PluginHost::GetBundledSrModels() const {
+    // Static catalog mirroring the bundled plugin; installed state from
+    // model files on disk only. Never loads the plugin DLL.
+    struct Cat { const char* id; const char* name; float scale; };
+    static const Cat kCat[] = {
+        {"realesr-animevideov3-auto", "RealESR-AnimeVideoV3 Auto", 4.0f},
+        {"realesr-animevideov3-x2", "RealESR-AnimeVideoV3 x2", 2.0f},
+        {"realesr-animevideov3-x3", "RealESR-AnimeVideoV3 x3", 3.0f},
+        {"realesr-animevideov3-x4", "RealESR-AnimeVideoV3 x4", 4.0f},
+        {"realesrgan-x4plus-anime", "RealESRGAN x4plus Anime", 4.0f},
+        {"realesr-general-x4v3", "RealESR-General x4v3", 4.0f},
+        {"realesrgan-x4plus", "RealESRGAN x4plus", 4.0f},
+    };
+    const std::wstring exeDir = GetExecutableDirectory();
+    const std::wstring dirs[] = {
+        exeDir + L"\\plugins\\sr\\sr_ncnn_vulkan\\models",
+        GetWritableModelsDirectory(),
+        exeDir + L"\\plugins\\models",
+    };
+    auto hasPair = [&](const std::wstring& stem) {
+        for (const auto& d : dirs) {
+            if (d.empty()) continue;
+            DWORD b = GetFileAttributesW((d + L"\\" + stem + L".bin").c_str());
+            DWORD p = GetFileAttributesW((d + L"\\" + stem + L".param").c_str());
+            if (b != INVALID_FILE_ATTRIBUTES && p != INVALID_FILE_ATTRIBUTES) return true;
+        }
+        return false;
+    };
+    std::vector<SrModelEntry> result;
+    for (const auto& c : kCat) {
+        SrModelEntry e;
+        e.modelId = c.id; e.displayName = c.name; e.scale = c.scale;
+        if (e.modelId == "realesr-animevideov3-auto") {
+            e.isInstalled = hasPair(L"realesr-animevideov3-x2") &&
+                            hasPair(L"realesr-animevideov3-x3") &&
+                            hasPair(L"realesr-animevideov3-x4");
+        } else {
+            e.isInstalled = hasPair(std::wstring(c.id, c.id + strlen(c.id)));
+        }
+        result.push_back(std::move(e));
+    }
+    return result;
 }
 
 std::vector<SrModelEntry> PluginHost::GetCurrentSrModels() const {
@@ -751,7 +845,8 @@ void PluginHost::LoadConfig(const wchar_t* iniPath) {
     m_installCacheValid = false;
     m_modelsCacheValid = false;
 
-    m_enableSrPlugin = (GetPrivateProfileIntW(L"SuperResolution", L"EnableSrPlugin", 0, iniPath) != 0);
+    // Bundled-plugin builds: enabled by default when the key is absent.
+    m_enableSrPlugin = (GetPrivateProfileIntW(L"SuperResolution", L"EnableSrPlugin", 1, iniPath) != 0);
 
     wchar_t pathBuf[MAX_PATH] = { 0 };
     GetPrivateProfileStringW(L"SuperResolution", L"SrPluginPath", L"plugins\\sr\\sr_ncnn_vulkan\\sr_ncnn_vulkan.qvx", pathBuf, MAX_PATH, iniPath);
@@ -1059,6 +1154,51 @@ int32_t PluginHost::ExecuteSrUpscaleGpu(
     }
     OutputDebugStringA(logBuf);
 
+    return result;
+}
+
+int32_t PluginHost::ExecuteSrUpscalePixels(
+    ID3D11Device* pDevice,
+    const uint8_t* inBgra, uint32_t inWidth, uint32_t inHeight,
+    uint8_t* outBgra, uint32_t outWidth, uint32_t outHeight,
+    QVX_CancelPredicate checkCancel, void* cancelUserData,
+    QVX_ProgressCallback onProgress, void* progressUserData
+) {
+    if (!inBgra || !outBgra || inWidth == 0 || inHeight == 0 || outWidth == 0 || outHeight == 0)
+        return QVX_E_INVALIDARG;
+    using PixelsFn = int32_t (*)(QVX_SR_Context, const uint8_t*, uint32_t, uint32_t,
+                                 uint8_t*, uint32_t, uint32_t, const QVX_SR_ExecuteParams*);
+    PixelsFn fn = nullptr;
+    QVX_SR_Context ctx = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_srMutex);
+        if (m_shuttingDown.load(std::memory_order_relaxed) || !EnsureSrContext(pDevice) || !m_hSrModule)
+            return QVX_E_FAIL;
+        fn = reinterpret_cast<PixelsFn>(GetProcAddress(m_hSrModule, "qvx_sr_upscale_pixels"));
+        ctx = m_srContext;
+        if (!fn || !ctx) return QVX_E_FAIL;
+        std::lock_guard<std::mutex> flightLock(m_inFlightMutex);
+        ++m_inFlightUpscaleCount;
+    }
+    struct InFlightGuard {
+        std::mutex& mtx; std::condition_variable& cv; uint32_t& count;
+        ~InFlightGuard() {
+            { std::lock_guard<std::mutex> l(mtx); if (count > 0) --count; }
+            cv.notify_all();
+        }
+    } guard{ m_inFlightMutex, m_inFlightCv, m_inFlightUpscaleCount };
+    QVX_SR_ExecuteParams params{};
+    params.in_width = inWidth; params.in_height = inHeight;
+    params.out_width = outWidth; params.out_height = outHeight;
+    params.check_cancel = checkCancel; params.cancel_user_data = cancelUserData;
+    params.denoise = m_srDenoise.load(std::memory_order_relaxed);
+    params.on_progress = onProgress; params.progress_user_data = progressUserData;
+    LARGE_INTEGER freq, t0, t1;
+    QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&t0);
+    int32_t result = fn(ctx, inBgra, inWidth, inHeight, outBgra, outWidth, outHeight, &params);
+    QueryPerformanceCounter(&t1);
+    m_lastDurationMs.store((t1.QuadPart - t0.QuadPart) * 1000.0 / freq.QuadPart,
+                           std::memory_order_relaxed);
     return result;
 }
 
@@ -1966,9 +2106,9 @@ bool PluginHost::DownloadModel(
 
 void PluginHost::FetchRemoteManifestAsync(ManifestCallback callback, void* userData) {
     QuickView::RunDetached([callback, userData]() {
-        wchar_t tempDir[MAX_PATH];
-        GetTempPathW(MAX_PATH, tempDir);
-        std::wstring tempPath = std::wstring(tempDir) + L"quickview_plugins_manifest.json.tmp";
+        // Portable: keep the manifest temp file beside the exe, not in %TEMP%.
+        std::wstring tempPath = GetExecutableDirectory() + L"\\QuickView_data\\plugins_manifest.json.tmp";
+        SystemInfo::EnsureDirectoryRecursive(GetExecutableDirectory() + L"\\QuickView_data");
         
         std::vector<std::string> candidates = {
             "https://justnullname.github.io/QuickView/plugins_manifest.json",

@@ -23,7 +23,12 @@ namespace QuickView::ProcessRouter {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-static constexpr wchar_t kMutexNameUnpackaged[] = L"Local\\QuickView_Master_v1";
+// [Fork] Per-build instance name (set by CMake -DQV_INSTANCE=...), so different builds never
+// route files to each other through the shared mutex / named pipe.
+#ifndef QV_INSTANCE_W
+#define QV_INSTANCE_W L"dev"
+#endif
+static constexpr wchar_t kMutexNameUnpackaged[] = L"Local\\QuickView_Master_v1_" QV_INSTANCE_W;
 static constexpr wchar_t kMutexNamePackaged[]   = L"Local\\QuickView_Master_MSIX_v1";
 static constexpr wchar_t kViewerChildArg[] = L"--viewer-child";
 static constexpr DWORD   kPipeBufferSize  = 8192;   // bytes
@@ -43,7 +48,7 @@ static std::wstring BuildPipeName() {
     if (SystemInfo::IsPackagedApp()) {
         return L"\\\\.\\pipe\\QuickView_Route_MSIX_S" + std::to_wstring(sessionId);
     }
-    return L"\\\\.\\pipe\\QuickView_Route_S" + std::to_wstring(sessionId);
+    return L"\\\\.\\pipe\\QuickView_Route_" QV_INSTANCE_W L"_S" + std::to_wstring(sessionId);
 }
 
 // ─── Module State ────────────────────────────────────────────────────────────

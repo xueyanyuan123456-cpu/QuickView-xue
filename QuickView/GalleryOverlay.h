@@ -96,6 +96,7 @@ public:
 
   // Hover queries for cursor feedback
   bool IsPinHovered() const { return m_pinHover; }
+  bool IsFavoritesHovered() const { return m_favHover; }
   bool IsBottomHintHovered() const { return m_bottomHintHover; }
   bool IsArrowLeftHovered() const { return m_arrowLeftHover; }
   bool IsArrowRightHovered() const { return m_arrowRightHover; }
@@ -202,7 +203,7 @@ private:
   static constexpr float PADDING = 24.0f;
   static constexpr float FILM_LEFT_MARGIN = 40.0f;
   static constexpr float FILM_CELL_SIZE = 140.0f;
-  static constexpr float BOTTOM_BAR_HEIGHT = 32.0f;
+  static constexpr float BOTTOM_BAR_HEIGHT = 48.0f;
 
   float GetFilmCellSize() const;
 
@@ -229,6 +230,7 @@ private:
   bool m_gridSliderHover = false;
   bool m_gridSliderDragging = false;
   bool m_gridAutoHover = false;
+  bool m_favHover = false;
 
   // D2D Resources
   ComPtr<ID2D1SolidColorBrush> m_brushBg;

@@ -83,6 +83,17 @@ using namespace Microsoft::WRL;
 #include <limits>
 #include <cmath>
 #include <thread>
+#include <chrono>
+#include <timeapi.h>
+#pragma comment(lib, "winmm.lib")
+
+// 仅在播放动画时把系统定时器精度提高到 1ms
+static void SetAnimTimerResolution(bool enable) {
+    static bool s_enabled = false;
+    if (enable == s_enabled) return;
+    if (enable) timeBeginPeriod(1); else timeEndPeriod(1);
+    s_enabled = enable;
+}
 #include <mutex>
 #include <atomic>
 #include <dwmapi.h>
@@ -116,6 +127,7 @@ using namespace Microsoft::WRL;
 #include "GalleryOverlay.h"
 #include "RatingStore.h"
 #include "Toolbar.h"
+#include "FavoritesStore.h"
 #include "SettingsOverlay.h"
 #include "HelpOverlay.h"
 #include "UpdateManager.h"
@@ -168,6 +180,7 @@ void ScheduleDebouncedSuperResolution(HWND hwnd);
 constexpr UINT WM_DEFERRED_EXPLORER_SYNC = WM_APP + 27;
 // WebContentHost::kCommitMessage (WM_APP+55) — document ready, need DComp Commit
 constexpr UINT_PTR TIMER_ID_STARTUP_SHOW = 992;
+constexpr UINT_PTR TIMER_ID_RESTORE_PIN = 990;   // restore the pinned filmstrip after launch
 constexpr UINT_PTR TIMER_ID_SR_DEBOUNCE = 3001;
 constexpr UINT_PTR TIMER_ID_UPDATE_CHECK = 3002;
 constexpr UINT_PTR TIMER_ID_MARQUEE = 3003;
@@ -594,7 +607,11 @@ static ThumbnailManager g_thumbMgr;
 // [Ratings] Isolated from the decode pipeline: its own cache and worker.
 RatingStore g_ratingStore;
 GalleryOverlay g_gallery;  // Non-static for extern access from UIRenderer
-Toolbar g_toolbar;  // Non-static for extern access from UIRenderer
+Toolbar g_toolbar;
+static bool g_favFloatDragging = false;
+bool g_favAnimate = false;
+float g_favPendX=0,g_favPendY=0,g_favPendSz=64; bool g_favPendFav=false,g_favPendAnim=false,g_favPendShow=false; D2D1_COLOR_F g_favPendAccent={0,0,0,1};
+static bool FavFloatHit(HWND hwnd, POINT pt) { if (!g_config.ShowFavFloatButton) return false; RECT rc; GetClientRect(hwnd,&rc); float sz=std::clamp(g_config.FavFloatSize,32.0f,160.0f); float cx=g_config.FavFloatX>=0?std::clamp(g_config.FavFloatX,sz*0.5f,(float)rc.right-sz*0.5f):(float)rc.right-sz*0.5f-28.0f; float cy=g_config.FavFloatY>=0?std::clamp(g_config.FavFloatY,sz*0.5f,(float)rc.bottom-sz*0.5f):(float)rc.bottom-sz*0.5f-28.0f; float dx=pt.x-cx, dy=pt.y-cy; return dx*dx+dy*dy <= sz*sz*0.25f; }  // Non-static for extern access from UIRenderer
 SettingsOverlay g_settingsOverlay;  // Non-static for extern access from UIRenderer
 HelpOverlay g_helpOverlay; // Non-static for extern access
 float g_uiScale = 1.0f;
@@ -1586,10 +1603,8 @@ std::wstring GetConfigPath(bool forcePortableCheck) {
         // If forcing check (for saving), return portable path
         if (forcePortableCheck) return portablePath;
 
-        // 1. If Portable INI exists, use it.
-        if (GetFileAttributesW(portablePath.c_str()) != INVALID_FILE_ATTRIBUTES) {
-            return portablePath;
-        }
+        // [Fork] Always portable: QuickView.ini lives beside the exe (created on first save).
+        return portablePath;
     }
 
     // 2. Default to AppData (always enforced for packaged MSIX / Store apps)
@@ -3708,6 +3723,116 @@ static bool BeginFolderGallery(HWND hwnd, const std::wstring& folder, bool clear
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// Favorites gallery: the navigator temporarily becomes the favorites list.
+// Esc/dismiss restores the original folder; picking a thumbnail keeps browsing
+// inside the favorites list until another image/folder is opened.
+// ---------------------------------------------------------------------------
+bool IsGalleryFavoritesActive() {
+    return GetPaneContext(PaneSlot::Primary).navigator.IsCustomList();
+}
+
+static void EnterFavoritesView(HWND hwnd) {
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    std::vector<std::wstring> favs = QuickView::Favorites::GetExisting();
+    if (favs.empty()) {
+        g_osd.Show(hwnd, QvTr(L"Favorites is empty", L"\u6536\u85cf\u5939\u662f\u7a7a\u7684", L"\u6536\u85cf\u593e\u662f\u7a7a\u7684"), false);
+        return;
+    }
+    GallerySession next = g_gallerySession;
+    if (next.intent == GalleryIntent::None) next.intent = GalleryIntent::OverlayBrowse;
+    if (!next.navigatorSwitched) {
+        next.navigatorSwitched = true;
+        next.restorePath = pane.path;
+        next.restoreFolder = pane.navigator.GetWatchedDir().empty()
+            ? FolderOfImage(pane.path)
+            : pane.navigator.GetWatchedDir();
+        next.restoreNavIndex = pane.navigator.Index();
+    }
+    const bool fromFilmstrip = (g_gallery.GetMode() == GalleryMode::Filmstrip);
+    pane.navigator.SetCustomList(favs, pane.path, hwnd);
+    g_gallerySession = std::move(next);
+    if (fromFilmstrip) ShowFilmstrip(hwnd);
+    else ShowGallery(hwnd);
+}
+
+static void ExitFavoritesView(HWND hwnd) {
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    if (!pane.navigator.IsCustomList()) return;
+    const bool fromFilmstrip = (g_gallery.GetMode() == GalleryMode::Filmstrip);
+    if (g_gallerySession.navigatorSwitched) {
+        RestoreNavigatorToSession(hwnd, g_gallerySession);
+        g_gallerySession.navigatorSwitched = false;
+        g_gallerySession.restorePath.clear();
+        g_gallerySession.restoreFolder.clear();
+    }
+    if (pane.navigator.IsCustomList() && !pane.path.empty() && FileExists(pane.path.c_str())) {
+        pane.navigator.Initialize(pane.path, hwnd);
+    }
+    if (fromFilmstrip) ShowFilmstrip(hwnd);
+    else ShowGallery(hwnd);
+}
+
+// After toggling a favorite while browsing the favorites list, rebuild the
+// custom list immediately so the thumbnails match the stored favorites.
+// The currently displayed image is not reloaded; if it was just removed,
+// the navigator index moves to the nearest remaining favorite.
+static void RefreshFavoritesListIfActive(HWND hwnd) {
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    if (!pane.navigator.IsCustomList()) return;
+    std::vector<std::wstring> favs = QuickView::Favorites::GetExisting();
+    if (favs.empty()) {
+        ExitFavoritesView(hwnd);
+        return;
+    }
+    const int oldIndex = pane.navigator.Index();
+    const bool fromFilmstrip = (g_gallery.GetMode() == GalleryMode::Filmstrip);
+    pane.navigator.SetCustomList(favs, pane.path, hwnd);
+    const bool currentStillListed = QuickView::Favorites::Contains(pane.path);
+    if (!currentStillListed) {
+        pane.navigator.SetIndex(std::clamp(oldIndex, 0, (int)favs.size() - 1));
+    }
+    if (g_gallery.IsVisible()) {
+        if (fromFilmstrip) ShowFilmstrip(hwnd);
+        else ShowGallery(hwnd);
+    }
+}
+
+// Called by the gallery's bottom bar "Favorites" button.
+void OnGalleryFavoritesButton() {
+    HWND hwnd = g_mainHwnd;
+    if (IsGalleryFavoritesActive()) ExitFavoritesView(hwnd);
+    else EnterFavoritesView(hwnd);
+    RequestRepaint(PaintLayer::All);
+}
+
+// Settings toggle / startup: apply the persisted "pin thumbnail strip" state.
+void ApplyGalleryPinnedSetting() {
+    HWND hwnd = g_mainHwnd;
+    auto& pane = GetPaneContext(PaneSlot::Primary);
+    if (g_config.GalleryPinned) {
+        g_gallery.SetPinned(true);
+        if (!pane.path.empty() && pane.navigator.Count() > 0 && g_gallery.GetMode() == GalleryMode::Hidden) {
+            KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
+            ShowFilmstrip(hwnd);
+        } else if (pane.path.empty() || pane.navigator.Count() == 0) {
+            // No image yet: keep waiting (no time limit) until one is opened.
+            SetTimer(hwnd, TIMER_ID_RESTORE_PIN, 250, nullptr);
+        } else {
+            // Gallery already open in some mode: keep that mode, just pin it.
+            KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
+        }
+    } else {
+        KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
+        g_gallery.SetPinned(false);
+        if (g_gallery.GetMode() == GalleryMode::Filmstrip) {
+            g_gallery.Close();
+            NotifyGallerySessionEnded();
+        }
+    }
+    RequestRepaint(PaintLayer::All);
+}
+
 static bool OpenPathOrDirectory(HWND hwnd, const std::wstring& path, bool clearThumbCache) {
     if (path.empty()) return false;
 
@@ -5032,7 +5157,7 @@ static bool ShouldAutoFullscreenForDimensions(HWND hwnd, UINT imgW, UINT imgH) {
 static ImageID g_lastAutoFullscreenImageId = ~(0ULL);
 
 static void ApplyAutoFullscreenPolicy(HWND hwnd, ImageID imageId, const CImageLoader::ImageMetadata& meta) {
-    if (g_config.OpenFullScreenMode <= 0 || imageId == g_lastAutoFullscreenImageId) return;
+    if ((g_config.OpenFullScreenMode <= 0 && g_config.OpenWindowMaxMode <= 0) || imageId == g_lastAutoFullscreenImageId) return;
 
     UINT imgW = meta.Width;
     UINT imgH = meta.Height;
@@ -5043,7 +5168,16 @@ static void ApplyAutoFullscreenPolicy(HWND hwnd, ImageID imageId, const CImageLo
     }
 
     const bool shouldFullscreen = ShouldAutoFullscreenForDimensions(hwnd, imgW, imgH);
-    if (shouldFullscreen && !g_isFullScreen) {
+    if (g_config.OpenWindowMaxMode > 0) {
+        bool shouldMax = g_config.OpenWindowMaxMode == 2;
+        if (!shouldMax && imgW > 0 && imgH > 0) {
+            HMONITOR hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi{}; mi.cbSize = sizeof(mi);
+            if (GetMonitorInfoW(hMon, &mi)) shouldMax = imgW > (UINT)(mi.rcMonitor.right-mi.rcMonitor.left) || imgH > (UINT)(mi.rcMonitor.bottom-mi.rcMonitor.top);
+        }
+        if (shouldMax && !IsZoomed(hwnd)) ShowWindow(hwnd, SW_MAXIMIZE);
+        else if (!shouldMax && IsZoomed(hwnd) && g_config.OpenWindowMaxMode == 1) ShowWindow(hwnd, SW_RESTORE);
+    } else if (shouldFullscreen && !g_isFullScreen) {
         SetFullscreenMode(hwnd, true);
     } else if (!shouldFullscreen && g_isFullScreen && g_config.OpenFullScreenMode == 1) {
         SetFullscreenMode(hwnd, false);
@@ -5160,7 +5294,8 @@ std::condition_variable s_configExitCv;
 
 std::wstring ResolveSaveIniPath(bool portableMode) {
     const bool isPackaged = SystemInfo::IsPackagedApp();
-    if (!isPackaged && portableMode) {
+    (void)portableMode;
+    if (!isPackaged) {
         wchar_t exePath[MAX_PATH * 2]{};
         DWORD exeLen = GetModuleFileNameW(nullptr, exePath, static_cast<DWORD>(std::size(exePath)));
         std::wstring exeDir = (exeLen > 0 && exeLen < std::size(exePath)) ? std::wstring(exePath, exeLen) : std::wstring{};
@@ -5261,6 +5396,7 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddFloat(L"CanvasCustomB", cfg.CanvasCustomB);
     sec.AddBool(L"CanvasShowGrid", cfg.CanvasShowGrid);
     sec.AddBool(L"AlwaysOnTop", cfg.AlwaysOnTop);
+    sec.AddInt(L"OpenWindowMaxMode", cfg.OpenWindowMaxMode);
     sec.AddInt(L"OpenFullScreenMode", cfg.OpenFullScreenMode);
     sec.AddInt(L"FullScreenZoomMode", cfg.FullScreenZoomMode);
     sec.AddBool(L"LockWindowSize", cfg.LockWindowSize);
@@ -5338,6 +5474,39 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddBool(L"EdgeNavClick", cfg.EdgeNavClick);
     sec.AddInt(L"GalleryTriggerMode", cfg.GalleryTriggerMode);
     sec.AddBool(L"GalleryKeepVisibleOnThumbnailClick", cfg.GalleryKeepVisibleOnThumbnailClick);
+    sec.AddBool(L"GalleryPinned", cfg.GalleryPinned);
+    sec.AddBool(L"MenuShowOpen", cfg.MenuShowOpen);
+    sec.AddBool(L"MenuShowRename", cfg.MenuShowRename);
+    sec.AddBool(L"MenuShowEdit", cfg.MenuShowEdit);
+    sec.AddBool(L"MenuShowDelete", cfg.MenuShowDelete);
+    sec.AddBool(L"MenuShowOpenWith", cfg.MenuShowOpenWith);
+    sec.AddBool(L"MenuShowCopyPixels", cfg.MenuShowCopyPixels);
+    sec.AddBool(L"MenuShowCopyFile", cfg.MenuShowCopyFile);
+    sec.AddBool(L"MenuShowCopyPath", cfg.MenuShowCopyPath);
+    sec.AddBool(L"MenuShowCrop", cfg.MenuShowCrop);
+    sec.AddBool(L"MenuShowSuperResolution", cfg.MenuShowSuperResolution);
+    sec.AddBool(L"MenuShowAiAction", cfg.MenuShowAiAction);
+    sec.AddBool(L"MenuShowSaveAs", cfg.MenuShowSaveAs);
+    sec.AddBool(L"MenuShowShowInExplorer", cfg.MenuShowShowInExplorer);
+    sec.AddBool(L"MenuShowOpenFolder", cfg.MenuShowOpenFolder);
+    sec.AddBool(L"MenuShowPrint", cfg.MenuShowPrint);
+    sec.AddBool(L"MenuShowUndo", cfg.MenuShowUndo);
+    sec.AddBool(L"MenuShowTransform", cfg.MenuShowTransform);
+    sec.AddBool(L"MenuShowView", cfg.MenuShowView);
+    sec.AddBool(L"MenuShowColorSpace", cfg.MenuShowColorSpace);
+    sec.AddBool(L"MenuShowSoftProof", cfg.MenuShowSoftProof);
+    sec.AddBool(L"MenuShowWallpaper", cfg.MenuShowWallpaper);
+    sec.AddBool(L"MenuShowSortBy", cfg.MenuShowSortBy);
+    sec.AddBool(L"MenuShowNavOrder", cfg.MenuShowNavOrder);
+    sec.AddBool(L"MenuShowSettings", cfg.MenuShowSettings);
+    sec.AddBool(L"MenuShowExit", cfg.MenuShowExit);
+    sec.AddBool(L"HddOptimize", cfg.HddOptimize);
+    sec.AddBool(L"NavSlideAnim", cfg.NavSlideAnim);
+    sec.AddFloat(L"ToolbarScale", cfg.ToolbarScale);
+    sec.AddBool(L"ShowFavFloatButton", cfg.ShowFavFloatButton);
+    sec.AddFloat(L"FavFloatX", cfg.FavFloatX);
+    sec.AddFloat(L"FavFloatY", cfg.FavFloatY);
+    sec.AddFloat(L"FavFloatSize", cfg.FavFloatSize);
     sec.AddBool(L"GalleryExpandOnClickOnly", cfg.GalleryExpandOnClickOnly);
     sec.AddFloat(L"GalleryTriggerAreaHeight", cfg.GalleryTriggerAreaHeight);
     sec.AddFloat(L"GalleryDwellTime", cfg.GalleryDwellTime);
@@ -5503,6 +5672,10 @@ void SaveConfig() {
 
     if (shouldSpawnWorker) {
         QuickView::PostThreadPool([]() {
+            // Debounce: coalesce bursts (dragging sliders, toggling) into
+            // one full ini rewrite instead of one per change. Exit path
+            // still flushes synchronously via SaveConfigSync().
+            Sleep(1000);
             DrainPendingConfigSaves();
         });
     }
@@ -5636,7 +5809,7 @@ void LoadConfig() {
 
     static constexpr IniBoolField kBoolFields[] = {
         { L"General",  L"SingleInstance",                     &AppConfig::SingleInstance,                     true },
-        { L"General",  L"CheckUpdates",                       &AppConfig::CheckUpdates,                       true },
+        { L"General",  L"CheckUpdates",                       &AppConfig::CheckUpdates,                       false },
         { L"General",  L"SortDescending",                     &AppConfig::SortDescending,                     false },
         { L"General",  L"SortArchivesByNameAscending",        &AppConfig::SortArchivesByNameAscending,        true },
         { L"General",  L"ConfirmDelete",                      &AppConfig::ConfirmDelete,                      true },
@@ -5662,6 +5835,35 @@ void LoadConfig() {
         { L"Controls", L"RightButtonDragZoom",                &AppConfig::RightButtonDragZoom,                true },
         { L"Controls", L"EdgeNavClick",                       &AppConfig::EdgeNavClick,                       true },
         { L"Controls", L"GalleryKeepVisibleOnThumbnailClick", &AppConfig::GalleryKeepVisibleOnThumbnailClick, false },
+        { L"Controls", L"GalleryPinned",                      &AppConfig::GalleryPinned,                      false },
+        { L"Controls", L"MenuShowOpen", &AppConfig::MenuShowOpen, true },
+        { L"Controls", L"MenuShowRename", &AppConfig::MenuShowRename, true },
+        { L"Controls", L"MenuShowEdit", &AppConfig::MenuShowEdit, true },
+        { L"Controls", L"MenuShowDelete", &AppConfig::MenuShowDelete, true },
+        { L"Controls", L"MenuShowOpenWith", &AppConfig::MenuShowOpenWith, true },
+        { L"Controls", L"MenuShowCopyPixels", &AppConfig::MenuShowCopyPixels, true },
+        { L"Controls", L"MenuShowCopyFile", &AppConfig::MenuShowCopyFile, true },
+        { L"Controls", L"MenuShowCopyPath", &AppConfig::MenuShowCopyPath, true },
+        { L"Controls", L"MenuShowCrop", &AppConfig::MenuShowCrop, true },
+        { L"Controls", L"MenuShowSuperResolution", &AppConfig::MenuShowSuperResolution, true },
+        { L"Controls", L"MenuShowAiAction", &AppConfig::MenuShowAiAction, true },
+        { L"Controls", L"MenuShowSaveAs", &AppConfig::MenuShowSaveAs, true },
+        { L"Controls", L"MenuShowShowInExplorer", &AppConfig::MenuShowShowInExplorer, true },
+        { L"Controls", L"MenuShowOpenFolder", &AppConfig::MenuShowOpenFolder, true },
+        { L"Controls", L"MenuShowPrint", &AppConfig::MenuShowPrint, true },
+        { L"Controls", L"MenuShowUndo", &AppConfig::MenuShowUndo, true },
+        { L"Controls", L"MenuShowTransform", &AppConfig::MenuShowTransform, true },
+        { L"Controls", L"MenuShowView", &AppConfig::MenuShowView, true },
+        { L"Controls", L"MenuShowColorSpace", &AppConfig::MenuShowColorSpace, true },
+        { L"Controls", L"MenuShowSoftProof", &AppConfig::MenuShowSoftProof, true },
+        { L"Controls", L"MenuShowWallpaper", &AppConfig::MenuShowWallpaper, true },
+        { L"Controls", L"MenuShowSortBy", &AppConfig::MenuShowSortBy, true },
+        { L"Controls", L"MenuShowNavOrder", &AppConfig::MenuShowNavOrder, true },
+        { L"Controls", L"MenuShowSettings", &AppConfig::MenuShowSettings, true },
+        { L"Controls", L"MenuShowExit", &AppConfig::MenuShowExit, true },
+        { L"Controls", L"HddOptimize", &AppConfig::HddOptimize, true },
+        { L"Controls", L"NavSlideAnim", &AppConfig::NavSlideAnim, true },
+        { L"Controls", L"ShowFavFloatButton", &AppConfig::ShowFavFloatButton, true },
         { L"Controls", L"GalleryExpandOnClickOnly",           &AppConfig::GalleryExpandOnClickOnly,           true },
         { L"Controls", L"LoupeEnabled",                       &AppConfig::LoupeEnabled,                       true },
         { L"Controls", L"UseFixedZoom",                       &AppConfig::UseFixedZoom,                       false },
@@ -5693,6 +5895,7 @@ void LoadConfig() {
         { L"View",     L"MenuBackdropStyle",            &AppConfig::MenuBackdropStyle,            0,    1,    0,    false },
         { L"View",     L"CanvasColor",                  &AppConfig::CanvasColor,                  2,    1,    0,    false },
         { L"View",     L"CanvasEffectStyle",            &AppConfig::CanvasEffectStyle,            0,    1,    0,    false },
+        { L"View",     L"OpenWindowMaxMode",            &AppConfig::OpenWindowMaxMode,            0,    1,    0,    false },
         { L"View",     L"OpenFullScreenMode",           &AppConfig::OpenFullScreenMode,           0,    1,    0,    false },
         { L"View",     L"FullScreenZoomMode",           &AppConfig::FullScreenZoomMode,           0,    1,    0,    false },
         { L"View",     L"ShowBorderIndicator",          &AppConfig::ShowBorderIndicator,          1,    1,    0,    false },
@@ -5773,6 +5976,10 @@ void LoadConfig() {
         { L"View",     L"BorderIndicatorCustomG",     &AppConfig::BorderIndicatorCustomG,     L"0.6",   1.0f,  0.0f },
         { L"View",     L"BorderIndicatorCustomB",     &AppConfig::BorderIndicatorCustomB,     L"1.0",   1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetX",           &AppConfig::NavigatorOffsetX,           L"12.0",  1.0f,  0.0f },
+        { L"Controls", L"ToolbarScale",               &AppConfig::ToolbarScale,               L"1.0",   1.0f,  0.0f },
+        { L"Controls", L"FavFloatX",                  &AppConfig::FavFloatX,                  L"-1.0",  1.0f,  0.0f },
+        { L"Controls", L"FavFloatY",                  &AppConfig::FavFloatY,                  L"-1.0",  1.0f,  0.0f },
+        { L"Controls", L"FavFloatSize",               &AppConfig::FavFloatSize,               L"64.0",  1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetY",           &AppConfig::NavigatorOffsetY,           L"44.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelX",                 &AppConfig::InfoPanelX,                 L"16.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelY",                 &AppConfig::InfoPanelY,                 L"32.0",  1.0f,  0.0f },
@@ -5835,7 +6042,7 @@ void LoadConfig() {
         g_config.NavTraverse = ReadIniBool(ini, L"General", L"NavTraverse", false);
     }
 
-    g_config.PortableMode = isPackaged ? false : ReadIniBool(ini, L"General", L"PortableMode", false);
+    g_config.PortableMode = isPackaged ? false : true; // [Fork] always portable
     if (isPackaged) {
         g_config.CheckUpdates = false;
     }
@@ -8062,7 +8269,7 @@ void SyncDCompState([[maybe_unused]] HWND hwnd, float winW, float winH, [[maybe_
 
             float displayZoom = targetZoom;
             float displayPanX = GetPaneContext(PaneSlot::Primary).view.PanX;
-            float displayPanY = GetPaneContext(PaneSlot::Primary).view.PanY;
+                        float displayPanY = GetPaneContext(PaneSlot::Primary).view.PanY;
             
             const ImageID currentImageId = g_currentImageId.load(std::memory_order_acquire);
             if (AppContext::GetInstance().SmoothZoom.Active) {
@@ -8458,13 +8665,14 @@ static bool TryRunToolProcessFromCommandLine(int* outExitCode) {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return false;
 
-    enum class ToolMode { None, DecodeWorker, Uninstall };
+    enum class ToolMode { None, DecodeWorker, Uninstall, QvxProbe };
     ToolMode mode = ToolMode::None;
 
     for (int i = 1; i < argc; ++i) {
         if (!argv[i]) continue;
         if (_wcsicmp(argv[i], L"--decode-worker") == 0) { mode = ToolMode::DecodeWorker; break; }
         if (_wcsicmp(argv[i], L"--uninstall") == 0) { mode = ToolMode::Uninstall; break; }
+        if (_wcsicmp(argv[i], L"--qvx-probe") == 0) { mode = ToolMode::QvxProbe; break; }
     }
 
     if (mode == ToolMode::None) {
@@ -8474,6 +8682,24 @@ static bool TryRunToolProcessFromCommandLine(int* outExitCode) {
 
     switch (mode) {
         case ToolMode::DecodeWorker: *outExitCode = RunDecodeWorker(argc, argv); break;
+        case ToolMode::QvxProbe: {
+            // Isolated plugin probe: load + qvx_init in this throwaway
+            // process so a crashing plugin cannot take the viewer down.
+            *outExitCode = 3;
+            for (int i = 1; i + 1 < argc; ++i) {
+                if (_wcsicmp(argv[i], L"--qvx-probe") != 0) continue;
+                HMODULE hMod = LoadLibraryExW(argv[i + 1], nullptr,
+                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+                if (!hMod) hMod = LoadLibraryW(argv[i + 1]);
+                if (!hMod) break;
+                using QvxInitFn = bool (*)(const void**);
+                auto pfnInit = reinterpret_cast<QvxInitFn>(GetProcAddress(hMod, "qvx_init"));
+                const void* header = nullptr;
+                if (pfnInit && pfnInit(&header) && header) *outExitCode = 0;
+                break;
+            }
+            break;
+        }
         case ToolMode::Uninstall:
             SettingsOverlay::UnregisterAssociations();
             *outExitCode = 0;
@@ -8878,6 +9104,9 @@ void SyncAnimationPlaybackTimers(HWND hwnd) {
     const auto& primaryRes = GetPaneContext(PaneSlot::Primary).resource;
     const auto& leftPane = GetPaneContext(PaneSlot::Left);
     const bool compare = IsCompareModeActive();
+
+    SetAnimTimerResolution(g_animPlaying && ((primaryRes.animator && primaryRes.animator->IsAnimated()) ||
+        (compare && leftPane.valid && leftPane.resource.animator && leftPane.resource.animator->IsAnimated())));
 
     if (!g_animPlaying) {
         KillTimer(hwnd, IDT_ANIMATION);
@@ -9558,6 +9787,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, [[maybe_unused]] LPWSTR lpCm
                  policy.lookAheadCount = 10;
                  break;
          }
+         if (g_config.HddOptimize) { policy.enablePrefetch = true; if (policy.lookAheadCount < 12) policy.lookAheadCount = 12; if (policy.maxCacheMemory < 1024ULL*1024*1024) policy.maxCacheMemory = 1024ULL*1024*1024; }
          g_imageEngine->SetPrefetchPolicy(policy);
     }
 
@@ -9612,6 +9842,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, [[maybe_unused]] LPWSTR lpCm
     g_toolbar.SetExifState(g_runtime.ShowInfoPanel);
     g_toolbar.SetPinned(g_config.LockBottomToolbar); // Lock toolbar from config
     if (g_config.LockBottomToolbar) g_toolbar.SetVisible(true);
+    if (g_config.GalleryPinned) SetTimer(hwnd, TIMER_ID_RESTORE_PIN, 250, nullptr); // restore pinned filmstrip once an image is ready
     
     if (g_isBootingWithImage) {
         SetTimer(hwnd, TIMER_ID_STARTUP_SHOW, 1500, nullptr); // Safe 1500ms failsafe timeout for huge/RAW images
@@ -11891,7 +12122,7 @@ static void ShowContextMenuAtClientPt(HWND hwnd, POINT ptClient) {
         }
     }
 
-    if (IsCompareModeActive()) {
+    if (IsCompareModeActive() && AppContext::GetInstance().CompareCtrl) {
         AppContext::GetInstance().Compare.contextPane = AppContext::GetInstance().CompareCtrl->HitTest(hwnd, ptClient);
         AppContext::GetInstance().Compare.activePane = AppContext::GetInstance().Compare.contextPane;
         AppContext::GetInstance().Compare.selectedPane = AppContext::GetInstance().Compare.contextPane;
@@ -11912,7 +12143,7 @@ static void ShowContextMenuAtClientPt(HWND hwnd, POINT ptClient) {
         targetFmt = GetPaneContext(PaneSlot::Left).metadata.Format;
     }
 
-    if (IsCompareModeActive()) {
+    if (IsCompareModeActive() && AppContext::GetInstance().CompareCtrl) {
         bool contextIsRaw = false;
         bool contextIsFullDecode = false;
         if (AppContext::GetInstance().CompareCtrl->GetPaneRawState(AppContext::GetInstance().Compare.contextPane, contextIsRaw, contextIsFullDecode) && contextIsRaw) {
@@ -13110,6 +13341,20 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
         }
 
         static const UINT_PTR OSD_TIMER_ID = 994;
+
+        if (wParam == TIMER_ID_RESTORE_PIN) {
+            auto& restorePane = GetPaneContext(PaneSlot::Primary);
+            if (!g_config.GalleryPinned) {
+                KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
+            } else if (!restorePane.path.empty() && restorePane.navigator.Count() > 0 &&
+                       !g_slideshowState.IsActive && !IsCompareModeActive()) {
+                // No expiry: however long the user takes to open the first
+                // image, the pinned strip still comes back.
+                KillTimer(hwnd, TIMER_ID_RESTORE_PIN);
+                ApplyGalleryPinnedSetting();
+            }
+            return 0;
+        }
         
         if (wParam == IDT_ANIMATION) {
             auto& primaryPane = GetPaneContext(PaneSlot::Primary);
@@ -13144,7 +13389,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
                     float speedMult = compare ? 1.0f : g_toolbar.GetAnimSpeedMult();
                     if (speedMult > 0.01f) delayMs = (uint32_t)(delayMs / speedMult);
                     if (delayMs < 1) delayMs = 1;
-                    SetTimer(hwnd, IDT_ANIMATION, delayMs, NULL);
+                    // 按绝对时间点排下一帧,扣除解码和上传耗时
+                    using Clock = std::chrono::steady_clock;
+                    static Clock::time_point s_due{};
+                    const auto now = Clock::now();
+                    const std::chrono::milliseconds interval(delayMs);
+                    s_due += interval;
+                    // 暂停、切图或严重落后时重新对齐
+                    if (s_due < now - std::chrono::milliseconds(100) || s_due > now + interval) s_due = now + interval;
+                    const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(s_due - now).count();
+                    SetTimer(hwnd, IDT_ANIMATION, wait > 1 ? static_cast<UINT>(wait) : 1u, NULL);
                     
                     if (compare) {
                         // If Left shares the same animator (e.g. SoftProof Before/After on same GIF), update Left synchronously
@@ -13765,6 +14019,7 @@ case WM_DESTROY: {
     
      // Mouse Interaction
      case WM_MOUSEMOVE: {
+        if (g_favFloatDragging) { g_config.FavFloatX = (float)(short)LOWORD(lParam); g_config.FavFloatY = (float)(short)HIWORD(lParam); RequestRepaint(PaintLayer::Static); return 0; }
           g_currentCursor = LoadCursor(nullptr, IDC_ARROW);
           POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
           if (g_cropState.IsActive) {
@@ -14197,7 +14452,7 @@ case WM_DESTROY: {
                   RequestRepaint(PaintLayer::Gallery);  // Only if hover changed
               }
               // Change cursor to hand when hovering Pin button, navigation arrows or bottom expand handle
-              if (g_gallery.IsPinHovered() || g_gallery.IsBottomHintHovered() || 
+              if (g_gallery.IsPinHovered() || g_gallery.IsFavoritesHovered() || g_gallery.IsBottomHintHovered() ||
                   g_gallery.IsArrowLeftHovered() || g_gallery.IsArrowRightHovered()) {
                   g_currentCursor = LoadCursor(nullptr, IDC_HAND);
               }
@@ -14760,6 +15015,7 @@ SKIP_EDGE_NAV:;
 
         
     case WM_LBUTTONDBLCLK: {
+        { POINT ptFav={ (short)LOWORD(lParam),(short)HIWORD(lParam) }; if (FavFloatHit(hwnd,ptFav)) return 0; }
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
         if (IsMouseOverUI(hwnd, pt.x, pt.y)) {
             return 0; // Completely block double-click on ANY UI layer, overlay, floating bar, control or hotspot
@@ -14881,6 +15137,7 @@ SKIP_EDGE_NAV:;
             return 0;
         }
 
+        { POINT ptFav = { (short)LOWORD(lParam), (short)HIWORD(lParam) }; if (FavFloatHit(hwnd, ptFav)) { g_favFloatDragging = true; g_config.FavFloatX = (float)ptFav.x; g_config.FavFloatY = (float)ptFav.y; SetCapture(hwnd); RequestRepaint(PaintLayer::Static); return 0; } }
         g_mouseHoldConsumedMask &= ~MouseModMask::HoldMiddle;
 
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
@@ -15224,6 +15481,8 @@ SKIP_EDGE_NAV:;
 
     case WM_LBUTTONDOWN: {
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+        if (g_favFloatDragging) { g_favFloatDragging = false; g_config.FavFloatX = (float)pt.x; g_config.FavFloatY = (float)pt.y; ReleaseCapture(); SaveConfig(); RequestRepaint(PaintLayer::Static); return 0; }
+        if (FavFloatHit(hwnd, pt)) { static DWORD lastFavTick=0; DWORD nowTick=GetTickCount(); if (nowTick-lastFavTick<350) return 0; lastFavTick=nowTick; const std::wstring fp = GetPaneContext(PaneSlot::Primary).path; if (!fp.empty() && fp.find(L'|') == std::wstring::npos) { int r = QuickView::Favorites::Toggle(fp); g_favAnimate = true; g_osd.Show(hwnd, r==1?QvTr(L"Added to favorites",L"\u5df2\u52a0\u5165\u6536\u85cf\u5939",L"\u5df2\u52a0\u5165\u6536\u85cf\u593e"):QvTr(L"Removed from favorites",L"\u5df2\u53d6\u6d88\u6536\u85cf",L"\u5df2\u53d6\u6d88\u6536\u85cf"), false); RefreshFavoritesListIfActive(hwnd); } RequestRepaint(PaintLayer::Static); return 0; }
 
         if (QuickView::UI::AiActionOverlay::Instance().IsVisible()) {
             if (QuickView::UI::AiActionOverlay::Instance().OnLButtonDown((float)pt.x, (float)pt.y)) return 0;
@@ -15970,9 +16229,41 @@ SKIP_EDGE_NAV:;
                     InvalidateRect(hwnd, nullptr, FALSE); // Force Paint
                     break;
                 }
+                case ToolbarButtonID::FavoritesExit: {
+                    auto& paneFav = GetPaneContext(PaneSlot::Primary);
+                    if (paneFav.navigator.IsCustomList() && !paneFav.path.empty()) {
+                        paneFav.navigator.Initialize(paneFav.path, hwnd);
+                        g_gallerySession.navigatorSwitched = false;
+                        RequestRepaint(PaintLayer::Static | PaintLayer::Image);
+                    }
+                    break;
+                }
+                case ToolbarButtonID::FavoritesOpen:
+                    OnGalleryFavoritesButton();
+                    break;
                 case ToolbarButtonID::Gallery:
                     HandleHotkeyAction(hwnd, HotkeyAction::ToggleGallery);
                     break;
+                case ToolbarButtonID::Favorite: {
+                    const std::wstring favPath = GetPaneContext(PaneSlot::Primary).path;
+                    if (favPath.empty() || favPath.find(L'|') != std::wstring::npos) {
+                        g_osd.Show(hwnd, QvTr(L"Images inside archives cannot be favorited", L"\u538b\u7f29\u5305\u5185\u7684\u56fe\u7247\u65e0\u6cd5\u6536\u85cf", L"\u58d3\u7e2e\u5305\u5167\u7684\u5716\u7247\u7121\u6cd5\u6536\u85cf"), false);
+                        break;
+                    }
+                    const int favResult = QuickView::Favorites::Toggle(favPath);
+                    if (favResult < 0) {
+                        g_osd.Show(hwnd, QvTr(L"Failed to save favorites", L"\u6536\u85cf\u5939\u4fdd\u5b58\u5931\u8d25", L"\u6536\u85cf\u593e\u5132\u5b58\u5931\u6557"), false);
+                    } else {
+                        g_osd.Show(hwnd, favResult == 1 ? QvTr(L"Added to favorites", L"\u5df2\u52a0\u5165\u6536\u85cf\u5939", L"\u5df2\u52a0\u5165\u6536\u85cf\u593e")
+                                                        : QvTr(L"Removed from favorites", L"\u5df2\u53d6\u6d88\u6536\u85cf", L"\u5df2\u53d6\u6d88\u6536\u85cf"), false);
+                        RefreshFavoritesListIfActive(hwnd);
+                    }
+                    RECT rcFav; GetClientRect(hwnd, &rcFav);
+                    g_toolbar.UpdateLayout((float)rcFav.right, (float)rcFav.bottom);
+                    RequestRepaint(PaintLayer::Static);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    break;
+                }
                 case ToolbarButtonID::CompareToggle:
                     if (IsCompareModeActive()) {
                         AppContext::GetInstance().CompareCtrl->ExitMode(hwnd);
@@ -16386,6 +16677,7 @@ SKIP_EDGE_NAV:;
     }
 
     case WM_MOUSEWHEEL: {
+        if (g_favFloatDragging) { int d = GET_WHEEL_DELTA_WPARAM(wParam); g_config.FavFloatSize = std::clamp(g_config.FavFloatSize + (d>0?6.0f:-6.0f), 32.0f, 160.0f); RequestRepaint(PaintLayer::Static); return 0; }
         EnsureBootHydrated(hwnd);
         if (QuickView::PrintPreviewUI::GetInstance().IsVisible()) {
             return 0;
@@ -19095,6 +19387,7 @@ void NavigateEdge(HWND hwnd, bool toLast) {
 }
 
 void Navigate(HWND hwnd, int direction) {
+    if (g_config.NavSlideAnim && g_compEngine) g_compEngine->AnimateSlide((float)direction * 160.0f);
     if (g_cropState.IsActive) return; // Natively block any interface-triggered navigation in crop mode
     if (GetPaneContext(PaneSlot::Primary).navigator.Count() <= 0) return;
     QuickView::PendingAction pending = (direction > 0) ? QuickView::PendingAction::NavigateNext : QuickView::PendingAction::NavigatePrev;
@@ -20885,7 +21178,9 @@ bool HandleHotkeyAction(HWND hwnd, HotkeyAction action) {
         return true;
 
     case HotkeyAction::ToggleGallery:
-        if (g_gallery.GetMode() != GalleryMode::Hidden) {
+        // Only FullGrid toggles off. A pinned filmstrip must not swallow
+        // the first gesture: go straight to the photo wall, pin untouched.
+        if (g_gallery.GetMode() == GalleryMode::FullGrid) {
             g_gallery.Close();
             FinishGallery(hwnd, GalleryFinishKind::Dismiss);
             g_lastOverlayCloseTime = GetTickCount();
@@ -21178,7 +21473,8 @@ bool HandleHotkeyAction(HWND hwnd, HotkeyAction action) {
             return true;
         }
         if (!QuickView::PluginHost::Instance().IsSrPluginEnabled()) {
-            return true;
+            QuickView::PluginHost::Instance().SetSrPluginEnabled(true);
+            SaveConfig();
         }
         auto models = QuickView::PluginHost::Instance().GetCurrentSrModels();
         std::string curModel = QuickView::PluginHost::Instance().GetSrModelId();

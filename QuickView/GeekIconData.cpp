@@ -4636,6 +4636,18 @@ const VectorIcon Logo_st2Vector = { DATA_Logo_st2, sizeof(DATA_Logo_st2) / sizeo
     };
     const VectorIcon StarVector = { DATA_Star, sizeof(DATA_Star) / sizeof(IconPathCommand) };
 
+    static const IconPathCommand DATA_Heart[] = {
+        { 'M', 15000, 25500, 0, 0, 0, 0 },
+        { 'B', 9000, 20000, 4500, 16000, 4500, 11000 },
+        { 'B', 4500, 7000, 7500, 4500, 10500, 4500 },
+        { 'B', 12500, 4500, 14250, 5750, 15000, 8000 },
+        { 'B', 15750, 5750, 17500, 4500, 19500, 4500 },
+        { 'B', 22500, 4500, 25500, 7000, 25500, 11000 },
+        { 'B', 25500, 16000, 21000, 20000, 15000, 25500 },
+        { 'Z', 0, 0, 0, 0, 0, 0 },
+    };
+    const VectorIcon HeartVector = { DATA_Heart, sizeof(DATA_Heart) / sizeof(IconPathCommand) };
+
     // --- ComboUp (\ue70e) ---
     static const IconPathCommand DATA_ComboUp[] = {
         { 'M', 0, 21876, 0, 0, 0, 0 },

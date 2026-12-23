@@ -29,6 +29,7 @@ namespace {
     }
 }
 #include "Toolbar.h"
+#include "FavoritesStore.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -771,6 +772,9 @@ bool UIRenderer::RenderAll(HWND hwnd, float deltaTime) {
             RenderStaticLayer(dc, hwnd);
             m_marqueeStaticActive = QuickView::UI::GeekWidgets::EndMarqueePass();
             m_compEngine->EndLayerUpdate(UILayer::Static);
+            { extern float g_favPendX,g_favPendY,g_favPendSz; extern bool g_favPendFav,g_favPendAnim,g_favPendShow; extern D2D1_COLOR_F g_favPendAccent;
+              if (g_favPendShow) m_compEngine->SetFavButton(g_favPendX,g_favPendY,g_favPendSz,g_favPendFav,g_favPendAnim,g_favPendAccent);
+              else m_compEngine->HideFavButton(); }
             m_isStaticDirty = false;
             rendered = true;
         }
@@ -905,6 +909,17 @@ void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
         g_toolbar.SetGeekGlassData(m_bgCommandList.Get(), m_compEngine ? m_compEngine->GetScreenTransform() : D2D1::Matrix3x2F::Identity());
         g_toolbar.Render(dc);
     }
+    if (!isAnyOverlayActive && g_config.ShowFavFloatButton && m_compEngine) {
+        float sz = std::clamp(g_config.FavFloatSize, 32.0f, 160.0f);
+        float cx = g_config.FavFloatX >= 0 ? std::clamp(g_config.FavFloatX, sz*0.5f, (float)m_width - sz*0.5f) : (float)m_width - sz*0.5f - 28.0f;
+        float cy = g_config.FavFloatY >= 0 ? std::clamp(g_config.FavFloatY, sz*0.5f, (float)m_height - sz*0.5f) : (float)m_height - sz*0.5f - 28.0f;
+        extern bool g_favAnimate;
+        bool fav = QuickView::Favorites::Contains(GetPaneContext(PaneSlot::Primary).path);
+        extern float g_favPendX,g_favPendY,g_favPendSz; extern bool g_favPendFav,g_favPendAnim,g_favPendShow; extern D2D1_COLOR_F g_favPendAccent;
+        g_favPendX=cx; g_favPendY=cy; g_favPendSz=sz; g_favPendFav=fav; g_favPendAnim=g_favAnimate; g_favPendAccent=themePal.accentFill; g_favPendShow=true;
+        g_favAnimate = false;
+    } else { extern bool g_favPendShow; g_favPendShow=false; }
+
 
     // ExportPanel (Save As Panel - Rendered on top of overlay mask and toolbar)
     if (QuickView::ExportPanel::GetInstance().IsVisible()) {

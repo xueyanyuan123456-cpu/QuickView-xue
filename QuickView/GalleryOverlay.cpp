@@ -10,6 +10,7 @@
 #include "GeekContextMenu.h"
 #include "UIRenderer.h"
 #include "ThemePalette.h"
+#include "FavoritesStore.h"
 #include <algorithm>
 #include <cmath>
 
@@ -23,7 +24,27 @@ extern Toolbar g_toolbar;
 extern RuntimeConfig g_runtime;
 extern std::wstring& g_imagePath;
 extern void SaveConfig();
+extern void OnGalleryFavoritesButton();
 extern D2D1_SIZE_F GetVisualImageSize();
+
+// Filmstrip corner buttons: one shared geometry for draw / hover / click so
+// the visible icon and its hit area can never drift apart.
+static D2D1_RECT_F PinHitRect(float scale) {
+    return D2D1::RectF(6.0f * scale, 6.0f * scale, 46.0f * scale, 46.0f * scale);
+}
+static D2D1_RECT_F PinIconRect(float scale) {
+    return D2D1::RectF(12.0f * scale, 12.0f * scale, 40.0f * scale, 40.0f * scale);
+}
+// Favorites pill sits under the pin button on the left, clear of the
+// window min/max/close buttons at the top-right.
+static D2D1_RECT_F FavoritesFilmstripRect(float /*winW*/, float scale) {
+    // Vertical oval, star only (no label), tucked under the pin button so
+    // it covers as little of the image as possible.
+    return D2D1::RectF(10.0f * scale, 52.0f * scale, 46.0f * scale, 104.0f * scale);
+}
+static bool PointInRect(float x, float y, const D2D1_RECT_F& r) {
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
 
 
 // Helper to center crop
@@ -1147,12 +1168,9 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         m_brushSelection->SetOpacity(1.0f); // Reset opacity
     }
     
-    // 6a. Pin button (top-left corner of filmstrip) - only visible in filmstrip mode
+    // 6a. Pin button (top-left) + Favorites entry (top-right) of the filmstrip
     if (m_gridProgress < 0.2f) {
-        float pinSize = 12.0f * g_uiScale;
-        float pinX = 14.0f * g_uiScale;
-        float pinY = 14.0f * g_uiScale;
-        D2D1_RECT_F pinRect = D2D1::RectF(pinX, pinY, pinX + pinSize, pinY + pinSize);
+        D2D1_RECT_F pinRect = PinIconRect(g_uiScale);
         
         ID2D1SolidColorBrush* pPinBrush = nullptr;
         if (m_pinHover) {
@@ -1174,6 +1192,41 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
             QuickView::UI::GeekIconRenderer::DrawVectorIcon(pDC, icon, pinRect, pPinBrush);
         }
         m_brushSelection->SetOpacity(1.0f); // Reset opacity
+
+        // Favorites entry pill (top-right): reachable directly from the
+        // filmstrip, without expanding to the full grid first.
+        {
+            const float favAlpha = m_transitionProgress * (1.0f - m_gridProgress / 0.2f);
+            const D2D1_RECT_F favRect = FavoritesFilmstripRect(size.width, g_uiScale);
+            const bool favActive = (m_pNav && m_pNav->IsCustomList());
+            const bool lit = favActive || m_favHover;
+            D2D1_COLOR_F pillClr = isLight ? D2D1::ColorF(0.96f, 0.96f, 0.98f, 0.88f)
+                                           : D2D1::ColorF(0.06f, 0.06f, 0.08f, 0.88f);
+            m_brushBg->SetColor(pillClr);
+            m_brushBg->SetOpacity(favAlpha);
+            pDC->FillRoundedRectangle(
+                D2D1::RoundedRect(favRect, 18.0f * g_uiScale, 18.0f * g_uiScale), m_brushBg.Get());
+            ID2D1SolidColorBrush* pFavBrush = nullptr;
+            if (lit) {
+                m_brushSelection->SetOpacity(favAlpha);
+                pFavBrush = m_brushSelection.Get();
+            } else {
+                D2D1_COLOR_F favClr = isLight ? D2D1::ColorF(0.12f, 0.12f, 0.15f, 0.85f)
+                                              : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.85f);
+                m_brushText->SetColor(favClr);
+                m_brushText->SetOpacity(favAlpha);
+                pFavBrush = m_brushText.Get();
+            }
+            const float starSize = 20.0f * g_uiScale;
+            const float starX = (favRect.left + favRect.right - starSize) / 2.0f;
+            const float starY = (favRect.top + favRect.bottom - starSize) / 2.0f;
+            QuickView::UI::GeekIconRenderer::DrawVectorIcon(
+                pDC, GeekIcons::StarVector,
+                D2D1::RectF(starX, starY, starX + starSize, starY + starSize), pFavBrush);
+            m_brushSelection->SetOpacity(1.0f);
+            m_brushText->SetOpacity(1.0f);
+            m_brushBg->SetOpacity(1.0f);
+        }
     }
     
     // 7. FullGrid bottom toolbar (thumbnail size slider + close button)
@@ -1203,11 +1256,11 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         float opacityFinal = barAlpha * m_transitionProgress;
         
         // --- Slider ---
-        float sliderW = 120.0f * scale;
+        float sliderW = 180.0f * scale;
         float sliderCx = size.width / 2.0f;
         float sliderLeft = sliderCx - sliderW / 2.0f;
         float sliderRight = sliderCx + sliderW / 2.0f;
-        float trackH = 2.0f * scale;
+        float trackH = 3.0f * scale;
         
         // Thumb position: map m_preferredCellWidth strictly to [80px, 300px] using discrete snapping
         bool isAutoMode = (g_config.GalleryThumbnailSize == 0);
@@ -1222,7 +1275,7 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         }
         
         float thumbX = sliderLeft + normalized * sliderW;
-        float thumbR = (m_gridSliderHover || m_gridSliderDragging) ? 6.5f * scale : 5.5f * scale;
+        float thumbR = (m_gridSliderHover || m_gridSliderDragging) ? 9.0f * scale : 8.0f * scale;
         
         // Draw track background
         D2D1_COLOR_F trackBgClr = isLight
@@ -1248,38 +1301,69 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         pDC->FillEllipse(D2D1::Ellipse(D2D1::Point2F(thumbX, barCenterY), thumbR, thumbR), m_brushText.Get());
         
         // "auto" label button at left end of slider (accent in auto mode, gray and interactive in manual mode)
-        if (m_textFormatStats) {
+        if (m_textFormat) {
             float labelOpacity = isAutoMode ? 1.0f : (m_gridAutoHover ? 0.75f : 0.45f); // Interactive hover state feedback
             D2D1_COLOR_F labelClr = isAutoMode ? accClr : txtClr;
             m_brushText->SetColor(labelClr);
             m_brushText->SetOpacity(opacityFinal * labelOpacity);
             
             // Set trailing alignment for perfect right-alignment matching the slider gap
-            m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+            m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
             
-            D2D1_RECT_F labelRect = D2D1::RectF(sliderLeft - 100.0f * scale, barCenterY - 8.0f * scale, sliderLeft - 8.0f * scale, barCenterY + 8.0f * scale);
-            pDC->DrawText(L"auto", 4, m_textFormatStats.Get(), labelRect, m_brushText.Get(),
+            D2D1_RECT_F labelRect = D2D1::RectF(sliderLeft - 100.0f * scale, barCenterY - 10.0f * scale, sliderLeft - 8.0f * scale, barCenterY + 10.0f * scale);
+            pDC->DrawText(L"auto", 4, m_textFormat.Get(), labelRect, m_brushText.Get(),
                 D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 
             // Restore default leading alignment
-            m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+            m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         }
         
         // "+" label at right end of slider
-        if (m_textFormatStats) {
+        if (m_textFormat) {
             m_brushText->SetColor(txtClr);
             m_brushText->SetOpacity(opacityFinal * 0.45f);
             
             // Make sure leading alignment is active for the "+" label
-            m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+            m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             
-            D2D1_RECT_F plusRect = D2D1::RectF(sliderRight + 8.0f * scale, barCenterY - 8.0f * scale, sliderRight + 108.0f * scale, barCenterY + 8.0f * scale);
-            pDC->DrawText(L"+", 1, m_textFormatStats.Get(), plusRect, m_brushText.Get(),
+            D2D1_RECT_F plusRect = D2D1::RectF(sliderRight + 8.0f * scale, barCenterY - 10.0f * scale, sliderRight + 108.0f * scale, barCenterY + 10.0f * scale);
+            pDC->DrawText(L"+", 1, m_textFormat.Get(), plusRect, m_brushText.Get(),
                 D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
         
+        // --- Favorites entry (left side) ---
+        {
+            const bool favActive = (m_pNav && m_pNav->IsCustomList());
+            const bool lit = favActive || m_favHover;
+            const float favIcon = 20.0f * scale;
+            const float favX = 24.0f * scale;
+            D2D1_RECT_F favIconRect = D2D1::RectF(favX, barCenterY - favIcon / 2.0f, favX + favIcon, barCenterY + favIcon / 2.0f);
+            ID2D1SolidColorBrush* pFavBrush = nullptr;
+            if (lit) {
+                m_brushSelection->SetOpacity(opacityFinal);
+                pFavBrush = m_brushSelection.Get();
+            } else {
+                D2D1_COLOR_F favClr = isLight ? D2D1::ColorF(0.12f, 0.12f, 0.15f, 0.65f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.65f);
+                m_brushText->SetColor(favClr);
+                m_brushText->SetOpacity(opacityFinal);
+                pFavBrush = m_brushText.Get();
+            }
+            QuickView::UI::GeekIconRenderer::DrawVectorIcon(pDC, GeekIcons::StarVector, favIconRect, pFavBrush);
+            if (m_textFormat) {
+                const wchar_t* favLabel = QvTr(L"Favorites", L"\u6536\u85cf\u5939", L"\u6536\u85cf\u593e");
+                m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+                D2D1_RECT_F favTextRect = D2D1::RectF(favX + favIcon + 6.0f * scale, barCenterY - 10.0f * scale,
+                                                      favX + favIcon + 6.0f * scale + 100.0f * scale, barCenterY + 10.0f * scale);
+                pDC->DrawText(favLabel, (UINT32)wcslen(favLabel), m_textFormat.Get(), favTextRect, pFavBrush,
+                              D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+            }
+            m_brushSelection->SetOpacity(1.0f);
+            m_brushText->SetColor(txtClr);
+            m_brushText->SetOpacity(1.0f);
+        }
+
         // --- Close button ---
-        float closeSize = 14.0f * scale;
+        float closeSize = 20.0f * scale;
         float closeX = size.width - 20.0f * scale - closeSize;
         float closeY = barCenterY - closeSize / 2.0f;
         D2D1_RECT_F closeRect = D2D1::RectF(closeX, closeY, closeX + closeSize, closeY + closeSize);
@@ -1465,12 +1549,16 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
     
     // Check Pin button click (top-left corner) - only in filmstrip mode
     if (m_gridProgress < 0.2f) {
-        float pinSize = 16.0f * g_uiScale;
-        float pinX = 16.0f * g_uiScale;
-        float pinY = 16.0f * g_uiScale;
-        if (fx >= pinX && fx <= pinX + pinSize && fy >= pinY && fy <= pinY + pinSize) {
+        if (PointInRect(fx, fy, PinHitRect(g_uiScale))) {
             TogglePin();
+            g_config.GalleryPinned = m_isPinned; // remember across restarts
+            SaveConfig();
             RequestRepaint(QuickView::PaintLayer::Gallery);
+            return true;
+        }
+        // Favorites entry pill (top-right corner)
+        if (PointInRect(fx, fy, FavoritesFilmstripRect(m_lastSize.width, g_uiScale))) {
+            OnGalleryFavoritesButton();
             return true;
         }
     }
@@ -1480,7 +1568,8 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
         float scale = g_uiScale > 0.0f ? g_uiScale : 1.0f;
         float filmLeftMargin = FILM_LEFT_MARGIN * scale;
         float galleryH = GetVisualHeight(m_lastSize.height);
-        bool isLeftPinZone = (fx >= 6.0f * scale && fx <= 30.0f * scale && fy >= 6.0f * scale && fy <= 30.0f * scale);
+        bool isLeftPinZone = PointInRect(fx, fy, PinHitRect(scale));
+        bool isFavZone = PointInRect(fx, fy, FavoritesFilmstripRect(m_lastSize.width, scale));
         bool inYRange = (fy >= 2.0f * scale && fy <= galleryH - 2.0f * scale);
         
         if (inYRange && (fx >= 2.0f * scale && fx <= filmLeftMargin - 2.0f * scale) && !isLeftPinZone) {
@@ -1489,7 +1578,7 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
             RequestRepaint(QuickView::PaintLayer::Gallery);
             return true;
         }
-        if (inYRange && (fx >= m_lastSize.width - filmLeftMargin + 2.0f * scale && fx <= m_lastSize.width - 2.0f * scale)) {
+        if (inYRange && (fx >= m_lastSize.width - filmLeftMargin + 2.0f * scale && fx <= m_lastSize.width - 2.0f * scale) && !isFavZone) {
             if (m_targetScrollLeft < 0.0f) m_targetScrollLeft = m_scrollLeft;
             m_targetScrollLeft = std::min(m_maxScrollLeft, m_targetScrollLeft + 300.0f);
             RequestRepaint(QuickView::PaintLayer::Gallery);
@@ -1516,22 +1605,31 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
         float barY = galleryH - barH;
         
         if (fy >= barY) {
+            // Favorites entry (left side of the bar)
+            {
+                const float favL = 14.0f * scale;
+                const float favR = (24.0f + 20.0f + 8.0f + 90.0f) * scale;
+                if (fx >= favL && fx <= favR && fabsf(fy - (barY + barH / 2.0f)) < 20.0f * scale) {
+                    OnGalleryFavoritesButton();
+                    return true;
+                }
+            }
             // Close button
-            float closeSize = 14.0f * scale;
+            float closeSize = 20.0f * scale;
             float closeX = m_lastSize.width - 20.0f * scale - closeSize;
             float closeCY = barY + barH / 2.0f;
-            float closeHitR = 16.0f * scale;
+            float closeHitR = 22.0f * scale;
             if (fabsf(fx - (closeX + closeSize / 2.0f)) < closeHitR && fabsf(fy - closeCY) < closeHitR) {
                 Close();
                 return true;
             }
             
             // Slider: click-to-jump or drag start
-            float sliderW = 120.0f * scale;
+            float sliderW = 180.0f * scale;
             float sliderCx = m_lastSize.width / 2.0f;
             float sliderLeft = sliderCx - sliderW / 2.0f;
             float sliderRight = sliderCx + sliderW / 2.0f;
-            float sliderHitH = 14.0f * scale; // Generous vertical hit area
+            float sliderHitH = 20.0f * scale; // Generous vertical hit area
             float barCenterY = barY + barH / 2.0f;
             
             // 1. Check auto button hit (independent of slider bounds check)
@@ -1609,10 +1707,11 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         float scale = g_uiScale > 0.0f ? g_uiScale : 1.0f;
         float filmLeftMargin = FILM_LEFT_MARGIN * scale;
         float galleryH = GetVisualHeight(m_lastSize.height);
-        bool isLeftPinZone = (fx >= 6.0f * scale && fx <= 30.0f * scale && fy >= 6.0f * scale && fy <= 30.0f * scale);
+        bool isLeftPinZone = PointInRect(fx, fy, PinHitRect(scale));
+        bool isFavZone = PointInRect(fx, fy, FavoritesFilmstripRect(m_lastSize.width, scale));
         bool inYRange = (fy >= 2.0f * scale && fy <= galleryH - 2.0f * scale);
         bool leftHover = inYRange && (fx >= 2.0f * scale && fx <= filmLeftMargin - 2.0f * scale) && !isLeftPinZone;
-        bool rightHover = inYRange && (fx >= m_lastSize.width - filmLeftMargin + 2.0f * scale && fx <= m_lastSize.width - 2.0f * scale);
+        bool rightHover = inYRange && (fx >= m_lastSize.width - filmLeftMargin + 2.0f * scale && fx <= m_lastSize.width - 2.0f * scale) && !isFavZone;
         if (leftHover != m_arrowLeftHover || rightHover != m_arrowRightHover) {
             m_arrowLeftHover = leftHover;
             m_arrowRightHover = rightHover;
@@ -1620,15 +1719,19 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         }
     }
     
-    // Pin button hover - only in filmstrip mode
+    // Pin + Favorites pill hover - only in filmstrip mode
     {
-        float pinSize = 12.0f * g_uiScale;
-        float pinX = 14.0f * g_uiScale;
-        float pinY = 14.0f * g_uiScale;
-        bool pinHover = (m_gridProgress < 0.2f) && (fx >= pinX && fx <= pinX + pinSize && fy >= pinY && fy <= pinY + pinSize);
+        bool pinHover = (m_gridProgress < 0.2f) && PointInRect(fx, fy, PinHitRect(g_uiScale));
         if (pinHover != m_pinHover) {
             m_pinHover = pinHover;
             changed = true;
+        }
+        if (m_gridProgress < 0.2f) {
+            bool favHover = PointInRect(fx, fy, FavoritesFilmstripRect(m_lastSize.width, g_uiScale));
+            if (favHover != m_favHover) {
+                m_favHover = favHover;
+                changed = true;
+            }
         }
     }
     
@@ -1654,10 +1757,18 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         float barY = galleryH - barH;
         float barCenterY = barY + barH / 2.0f;
         
+        // Favorites entry hover
+        {
+            const float favL = 14.0f * scale;
+            const float favR = (24.0f + 20.0f + 8.0f + 90.0f) * scale;
+            bool favHover = (fx >= favL && fx <= favR && fabsf(fy - barCenterY) < 20.0f * scale && fy >= barY);
+            if (favHover != m_favHover) { m_favHover = favHover; changed = true; }
+        }
+
         // Close button hover
-        float closeSize = 14.0f * scale;
+        float closeSize = 20.0f * scale;
         float closeX = m_lastSize.width - 20.0f * scale - closeSize;
-        float closeHitR = 16.0f * scale;
+        float closeHitR = 22.0f * scale;
         bool closeHover = (fabsf(fx - (closeX + closeSize / 2.0f)) < closeHitR && fabsf(fy - barCenterY) < closeHitR && fy >= barY);
         if (closeHover != m_gridCloseHover) {
             m_gridCloseHover = closeHover;
@@ -1665,11 +1776,11 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         }
         
         // Slider hover
-        float sliderW = 120.0f * scale;
+        float sliderW = 180.0f * scale;
         float sliderCx = m_lastSize.width / 2.0f;
         float sliderLeft = sliderCx - sliderW / 2.0f;
         float sliderRight = sliderCx + sliderW / 2.0f;
-        float sliderHitH = 14.0f * scale;
+        float sliderHitH = 20.0f * scale;
         bool sliderHover = (fx >= sliderLeft - 10.0f * scale && fx <= sliderRight + 10.0f * scale && fabsf(fy - barCenterY) < sliderHitH && fy >= barY);
         if (sliderHover != m_gridSliderHover) {
             m_gridSliderHover = sliderHover;
@@ -1709,7 +1820,8 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         }
     } else {
         // Reset hover states when not in FullGrid
-        if (m_gridCloseHover || m_gridSliderHover || m_gridAutoHover) {
+        if (m_gridCloseHover || m_gridSliderHover || m_gridAutoHover || m_favHover) {
+            m_favHover = false;
             m_gridCloseHover = false;
             m_gridSliderHover = false;
             m_gridAutoHover = false;

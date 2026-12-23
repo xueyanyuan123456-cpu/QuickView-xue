@@ -1,0 +1,46 @@
+name: AVIF fix test build (x64)
+
+on:
+  push:
+    branches: [avif-fps-fix]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 350
+    env:
+      QV_INSTANCE: xue35
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-archives
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: seanmiddleditch/gha-setup-ninja@v6
+      - uses: actions/cache/restore@v4
+        with:
+          path: vcpkg-archives
+          key: vcpkg-x64-${{ hashFiles('vcpkg.json', 'custom-ports/**', 'custom-triplet/**') }}
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:VCPKG_DEFAULT_BINARY_CACHE
+          cd third_party/vcpkg
+          if (-not (Test-Path vcpkg.exe)) { ./bootstrap-vcpkg.bat }
+      - name: Configure
+        run: cmake --preset Release-LTO -DVCPKG_MANIFEST_INSTALL=ON -DQV_INSTANCE=${{ env.QV_INSTANCE }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: vcpkg-archives
+          key: vcpkg-x64-${{ hashFiles('vcpkg.json', 'custom-ports/**', 'custom-triplet/**') }}
+      - name: Build
+        run: cmake --build --preset Release-LTO
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuickView-x64-${{ env.QV_INSTANCE }}
+          path: |
+            out/build/Release-LTO/QuickView.exe

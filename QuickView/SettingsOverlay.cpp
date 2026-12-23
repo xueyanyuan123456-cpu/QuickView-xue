@@ -2,6 +2,7 @@
 #include "StringUtils.h"
 #include "AsyncJob.h"
 #include "SettingsOverlay.h"
+#include "FavoritesStore.h"
 #include "SettingsSliderMath.h"
 #include "ThemeSystem.h"
 #include "ThemePalette.h"
@@ -1425,7 +1426,7 @@ namespace {
         }
     }
 
-    void BuildAiActionsTab(SettingsTab& tabAi, SettingsOverlay* overlay) {
+    [[maybe_unused]] void BuildAiActionsTab(SettingsTab& tabAi, SettingsOverlay* overlay) {
         tabAi.name = AppStrings::g.Settings_Tab_Ai ? AppStrings::g.Settings_Tab_Ai : L"AI Actions";
         tabAi.icon = Icons::AiAction;
 
@@ -2318,8 +2319,8 @@ void SettingsOverlay::BuildGeneralTab(SettingsTab& tabGeneral) {
     
 
     
-    // Portable Mode with file move logic (hidden in Microsoft Store / MSIX packages)
-    if (!SystemInfo::IsPackagedApp()) {
+    // Portable Mode toggle: removed in this fork (always portable: QuickView.ini beside the exe).
+    if (false && !SystemInfo::IsPackagedApp()) {
         SettingsItem itemPortable = { AppStrings::g.Settings_Label_Portable, OptionType::Toggle, &g_config.PortableMode };
     itemPortable.tooltipText = AppStrings::g.Settings_Tooltip_Portable;
     itemPortable.onChange = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) {
@@ -2940,7 +2941,8 @@ void SettingsOverlay::BuildVisualsTab(SettingsTab& tabVisuals) {
     tabVisuals.items.push_back(std::move(itemShowNavigator));
 
     // Open FullScreen Mode & FullScreen Zoom Mode (Moved to Window Category Bottom)
-    tabVisuals.items.push_back({ AppStrings::g.Settings_Label_OpenFullScreenMode, OptionType::Segment, nullptr, nullptr, &g_config.OpenFullScreenMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_Off, AppStrings::g.Settings_Option_LargeOnly, AppStrings::g.Settings_Option_All} });
+    { SettingsItem it{QvTr(L"Open Window Maximized", L"\u6253\u5f00\u65f6\u7a97\u53e3\u5168\u5c4f", L"\u958b\u555f\u6642\u8996\u7a97\u5168\u87a2\u5e55"), OptionType::Segment, nullptr, nullptr, &g_config.OpenWindowMaxMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_Off, AppStrings::g.Settings_Option_LargeOnly, AppStrings::g.Settings_Option_All}}; it.isDisabled = g_config.OpenFullScreenMode > 0; it.onChange=[](SettingsOverlay* o, SettingsItem*){ SaveConfig(); o->m_pendingRebuild=true; }; tabVisuals.items.push_back(std::move(it)); }
+    { SettingsItem it{ AppStrings::g.Settings_Label_OpenFullScreenMode, OptionType::Segment, nullptr, nullptr, &g_config.OpenFullScreenMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_Off, AppStrings::g.Settings_Option_LargeOnly, AppStrings::g.Settings_Option_All} }; it.isDisabled = g_config.OpenWindowMaxMode > 0; it.onChange=[](SettingsOverlay* o, SettingsItem*){ SaveConfig(); o->m_pendingRebuild=true; }; tabVisuals.items.push_back(std::move(it)); }
     
     SettingsItem itemFsZoom = { AppStrings::g.Settings_Label_FullScreenZoomMode, OptionType::Segment, nullptr, nullptr, &g_config.FullScreenZoomMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_FitScreen, AppStrings::g.Settings_Option_Auto} };
     itemFsZoom.tooltipText = AppStrings::g.Settings_Tooltip_ZoomAuto;
@@ -3254,6 +3256,10 @@ void SettingsOverlay::BuildControlTab(SettingsTab& tabControl) {
     } else {
         // --- Sub-Tab 2: Behavior & Advanced Preferences ---
         AddHeader(tabControl, AppStrings::g.Settings_Header_Mouse);
+        AddSimpleToggle(tabControl, QvTr(L"HDD Optimize", L"\u673a\u68b0\u786c\u76d8\u4f18\u5316", L"\u6a5f\u68b0\u786c\u789f\u512a\u5316"), &g_config.HddOptimize);
+        AddSimpleToggle(tabControl, QvTr(L"Slide Animation", L"\u5207\u56fe\u6ed1\u52a8\u52a8\u753b", L"\u5207\u5716\u6ed1\u52d5\u52d5\u756b"), &g_config.NavSlideAnim);
+        { SettingsItem it{QvTr(L"Toolbar Size", L"\u5de5\u5177\u680f\u5927\u5c0f", L"\u5de5\u5177\u5217\u5927\u5c0f"), OptionType::Slider, nullptr, &g_config.ToolbarScale}; it.minVal=0.7f; it.maxVal=2.0f; it.displayFormat=L"%.2f x"; tabControl.items.push_back(std::move(it)); }
+        AddSimpleToggle(tabControl, QvTr(L"Floating Favorite Button", L"\u60ac\u6d6e\u6536\u85cf\u6309\u94ae", L"\u60f8\u6d6e\u6536\u85cf\u6309\u9215"), &g_config.ShowFavFloatButton);
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_InvertWheel, &g_config.InvertWheel);
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_InvertButtons, &g_config.InvertXButton);
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_MouseAnchorZoom, &g_config.MouseAnchoredWindowZoom);
@@ -3332,6 +3338,42 @@ void SettingsOverlay::BuildControlTab(SettingsTab& tabControl) {
                 SaveConfig();
             };
             tabControl.items.push_back(std::move(itemKeepVisible));
+
+            SettingsItem itemPinFilmstrip = { QvTr(L"Pin thumbnail strip", L"\u7f29\u7565\u56fe\u56fa\u5b9a", L"\u7e2e\u5716\u56fa\u5b9a"), OptionType::Toggle, &g_config.GalleryPinned };
+            itemPinFilmstrip.tooltipText = QvTr(L"Keep the thumbnail strip pinned; remembered across restarts.",
+                                                L"\u56fa\u5b9a\u7f29\u7565\u56fe\u6761\uff0c\u5173\u95ed\u8f6f\u4ef6\u518d\u6253\u5f00\u540e\u4ecd\u4fdd\u6301\u3002",
+                                                L"\u56fa\u5b9a\u7e2e\u5716\u689d\uff0c\u95dc\u9589\u8edf\u9ad4\u518d\u6253\u958b\u5f8c\u4ecd\u4fdd\u6301\u3002");
+            itemPinFilmstrip.onChange = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) {
+                extern void ApplyGalleryPinnedSetting();
+                ApplyGalleryPinnedSetting();
+                SaveConfig();
+            };
+            tabControl.items.push_back(std::move(itemPinFilmstrip));
+            AddHeader(tabControl, QvTr(L"Context menu items", L"\u53f3\u952e\u83dc\u5355\u81ea\u5b9a\u4e49", L"\u53f3\u9375\u9078\u55ae\u81ea\u8a02"));
+            AddSimpleToggle(tabControl, QvTr(L"Show: Open", L"\u663e\u793a\uff1a\u6253\u5f00", L"\u986f\u793a\uff1a\u6253\u5f00"), &g_config.MenuShowOpen);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Rename", L"\u663e\u793a\uff1a\u91cd\u547d\u540d", L"\u986f\u793a\uff1a\u91cd\u547d\u540d"), &g_config.MenuShowRename);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Edit", L"\u663e\u793a\uff1a\u7f16\u8f91", L"\u986f\u793a\uff1a\u7f16\u8f91"), &g_config.MenuShowEdit);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Delete", L"\u663e\u793a\uff1a\u5220\u9664", L"\u986f\u793a\uff1a\u5220\u9664"), &g_config.MenuShowDelete);
+            AddSimpleToggle(tabControl, QvTr(L"Show: OpenWith", L"\u663e\u793a\uff1a\u6253\u5f00\u65b9\u5f0f", L"\u986f\u793a\uff1a\u6253\u5f00\u65b9\u5f0f"), &g_config.MenuShowOpenWith);
+            AddSimpleToggle(tabControl, QvTr(L"Show: CopyPixels", L"\u663e\u793a\uff1a\u590d\u5236\u50cf\u7d20", L"\u986f\u793a\uff1a\u590d\u5236\u50cf\u7d20"), &g_config.MenuShowCopyPixels);
+            AddSimpleToggle(tabControl, QvTr(L"Show: CopyFile", L"\u663e\u793a\uff1a\u590d\u5236\u6587\u4ef6", L"\u986f\u793a\uff1a\u590d\u5236\u6587\u4ef6"), &g_config.MenuShowCopyFile);
+            AddSimpleToggle(tabControl, QvTr(L"Show: CopyPath", L"\u663e\u793a\uff1a\u590d\u5236\u8def\u5f84", L"\u986f\u793a\uff1a\u590d\u5236\u8def\u5f84"), &g_config.MenuShowCopyPath);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Crop", L"\u663e\u793a\uff1a\u88c1\u526a", L"\u986f\u793a\uff1a\u88c1\u526a"), &g_config.MenuShowCrop);
+            AddSimpleToggle(tabControl, QvTr(L"Show: SaveAs", L"\u663e\u793a\uff1a\u53e6\u5b58\u4e3a", L"\u986f\u793a\uff1a\u53e6\u5b58\u4e3a"), &g_config.MenuShowSaveAs);
+            AddSimpleToggle(tabControl, QvTr(L"Show: ShowInExplorer", L"\u663e\u793a\uff1a\u5728\u8d44\u6e90\u7ba1\u7406\u5668\u4e2d\u663e\u793a", L"\u986f\u793a\uff1a\u5728\u8d44\u6e90\u7ba1\u7406\u5668\u4e2d\u663e\u793a"), &g_config.MenuShowShowInExplorer);
+            AddSimpleToggle(tabControl, QvTr(L"Show: OpenFolder", L"\u663e\u793a\uff1a\u6253\u5f00\u6587\u4ef6\u5939", L"\u986f\u793a\uff1a\u6253\u5f00\u6587\u4ef6\u5939"), &g_config.MenuShowOpenFolder);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Print", L"\u663e\u793a\uff1a\u6253\u5370", L"\u986f\u793a\uff1a\u6253\u5370"), &g_config.MenuShowPrint);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Undo", L"\u663e\u793a\uff1a\u64a4\u9500", L"\u986f\u793a\uff1a\u64a4\u9500"), &g_config.MenuShowUndo);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Transform", L"\u663e\u793a\uff1a\u53d8\u6362", L"\u986f\u793a\uff1a\u53d8\u6362"), &g_config.MenuShowTransform);
+            AddSimpleToggle(tabControl, QvTr(L"Show: View", L"\u663e\u793a\uff1a\u89c6\u56fe", L"\u986f\u793a\uff1a\u89c6\u56fe"), &g_config.MenuShowView);
+            AddSimpleToggle(tabControl, QvTr(L"Show: ColorSpace", L"\u663e\u793a\uff1a\u8272\u5f69\u7a7a\u95f4", L"\u986f\u793a\uff1a\u8272\u5f69\u7a7a\u95f4"), &g_config.MenuShowColorSpace);
+            AddSimpleToggle(tabControl, QvTr(L"Show: SoftProof", L"\u663e\u793a\uff1a\u6253\u6837\u914d\u7f6e\u6587\u4ef6", L"\u986f\u793a\uff1a\u6253\u6837\u914d\u7f6e\u6587\u4ef6"), &g_config.MenuShowSoftProof);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Wallpaper", L"\u663e\u793a\uff1a\u8bbe\u4e3a\u58c1\u7eb8", L"\u986f\u793a\uff1a\u8bbe\u4e3a\u58c1\u7eb8"), &g_config.MenuShowWallpaper);
+            AddSimpleToggle(tabControl, QvTr(L"Show: SortBy", L"\u663e\u793a\uff1a\u6392\u5e8f\u65b9\u5f0f", L"\u986f\u793a\uff1a\u6392\u5e8f\u65b9\u5f0f"), &g_config.MenuShowSortBy);
+            AddSimpleToggle(tabControl, QvTr(L"Show: NavOrder", L"\u663e\u793a\uff1a\u5bfc\u822a\u987a\u5e8f", L"\u986f\u793a\uff1a\u5bfc\u822a\u987a\u5e8f"), &g_config.MenuShowNavOrder);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Settings", L"\u663e\u793a\uff1a\u8bbe\u7f6e", L"\u986f\u793a\uff1a\u8bbe\u7f6e"), &g_config.MenuShowSettings);
+            AddSimpleToggle(tabControl, QvTr(L"Show: Exit", L"\u663e\u793a\uff1a\u9000\u51fa", L"\u986f\u793a\uff1a\u9000\u51fa"), &g_config.MenuShowExit);
+
 
             m_galleryExpandTriggerIndex = g_config.GalleryExpandOnClickOnly ? 0 : 1;
             SettingsItem itemExpandTrigger = {
@@ -3888,9 +3930,12 @@ void SettingsOverlay::BuildPluginsTab(SettingsTab& tabPlugins) {
         s_cachedInstallState = pluginHost.GetSrPluginInstallState();
         s_cachedCurVer = pluginHost.GetInstalledPluginVersion();
         if (s_cachedInstallState != QuickView::PluginInstallState::NotInstalled) {
-            s_models = pluginHost.GetCurrentSrModels();
-            s_dynParams = pluginHost.GetCurrentSrParams();
-            s_engineCandidates = pluginHost.ScanPluginsDirectory();
+            // Do not probe models/params/candidates here: those load the
+            // plugin DLL and run qvx_init, which can crash the process
+            // just from opening Settings. Loading happens on SR use.
+            s_models = pluginHost.GetBundledSrModels();
+            s_dynParams.clear();
+            s_engineCandidates.clear();
         } else {
             s_models.clear();
             s_dynParams.clear();
@@ -3904,13 +3949,6 @@ void SettingsOverlay::BuildPluginsTab(SettingsTab& tabPlugins) {
     const std::string& curVer = s_cachedCurVer;
 
     const bool isPackaged = SystemInfo::IsPackagedApp();
-    if (!isPackaged && m_activeTab == m_pluginsTabIdx && !pluginHost.IsFetchingManifest()) {
-        static bool s_autoManifestChecked = false;
-        if (!s_autoManifestChecked) {
-            s_autoManifestChecked = true;
-            pluginHost.TriggerManifestFetch();
-        }
-    }
     static int s_pluginViewMode = 0;
     static bool s_pluginViewModeInitialized = false;
     if (isPackaged) {
@@ -4684,14 +4722,6 @@ void SettingsOverlay::BuildPluginsTab(SettingsTab& tabPlugins) {
         const auto& remotePlugins = pluginHost.GetCachedRemoteManifest();
         bool isFetching = pluginHost.IsFetchingManifest();
 
-        if (remotePlugins.empty() && !isFetching) {
-            static bool s_autoFetched = false;
-            if (!s_autoFetched) {
-                s_autoFetched = true;
-                pluginHost.TriggerManifestFetch();
-            }
-        }
-
         // Refresh action button
         SettingsItem itemRefresh = { AppStrings::g.Settings_Label_MarketManifest, OptionType::ActionButton };
         itemRefresh.buttonText = isFetching ? AppStrings::g.Settings_Button_SyncingManifest : AppStrings::g.Settings_Button_RefreshManifest;
@@ -5015,6 +5045,7 @@ void SettingsOverlay::BuildFileAssocTab(SettingsTab& tabFileAssoc) {
                 }
             } else {
                 // Packaged mode hides category switch; recover index from card order if expanded/collapsed
+                if (overlay->m_fileAssocTabIdx < 0 || overlay->m_fileAssocTabIdx >= static_cast<int>(overlay->m_tabs.size())) return;
                 const auto& items = overlay->m_tabs[overlay->m_fileAssocTabIdx].items;
                 size_t catIdx = 0;
                 for (const auto& candidate : items) {
@@ -5198,12 +5229,7 @@ void SettingsOverlay::BuildAdvancedTab(SettingsTab& tabAdvanced) {
              DeleteFileW((exeDir + L"\\ai_actions.json").c_str());
          }
          
-         wchar_t appDataPath[MAX_PATH];
-         if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, appDataPath))) {
-             std::wstring appDataDir = std::wstring(appDataPath) + L"\\QuickView";
-             DeleteFileW((appDataDir + L"\\QuickView.ini").c_str());
-             DeleteFileW((appDataDir + L"\\ai_actions.json").c_str());
-         }
+         // [Fork] Never touch %APPDATA%\\QuickView (it may belong to another QuickView version).
          
          // 2. Reset In-Memory Config (Preserving UpdateChannel for desktop builds)
          int preservedUpdateChannel = g_config.UpdateChannel;
@@ -5212,7 +5238,7 @@ void SettingsOverlay::BuildAdvancedTab(SettingsTab& tabAdvanced) {
          g_config.UpdateChannel = preservedUpdateChannel;
          g_config.LastUpdateChannelCheckVer = preservedChannelCheckVer;
          if (isPackaged) {
-             g_config.PortableMode = false;
+             g_config.PortableMode = true;
              g_config.CheckUpdates = false;
          }
          s_gesturePresetIdx = 0;
@@ -5667,25 +5693,13 @@ void SettingsOverlay::BuildMenu() {
     BuildImageTab(tabImage);
     m_tabs.push_back(std::move(tabImage));
 
-    // --- 6. Plugins ---
-    SettingsTab tabPlugins;
-    m_pluginsTabIdx = static_cast<int>(m_tabs.size());
-    BuildPluginsTab(tabPlugins);
-    m_tabs.push_back(std::move(tabPlugins));
-
-    // --- 7. AI Actions ---
-    SettingsTab tabAiActions;
-    m_aiTabIdx = static_cast<int>(m_tabs.size());
-    BuildAiActionsTab(tabAiActions, this);
-    tabAiActions.isNew = true;
-    m_tabs.push_back(std::move(tabAiActions));
+    // [Fork] Plugins and AI Actions tabs removed entirely.
+    m_pluginsTabIdx = -1;
+    m_aiTabIdx = -1;
 
     // --- 8. File Associations ---
-    SettingsTab tabFileAssoc;
-    m_fileAssocTabIdx = static_cast<int>(m_tabs.size());
-    BuildFileAssocTab(tabFileAssoc);
-    tabFileAssoc.isNew = true;
-    m_tabs.push_back(std::move(tabFileAssoc));
+    // [Fork] File Association tab removed (feature permanently disabled).
+    m_fileAssocTabIdx = -1;
 
     // --- 9. Advanced ---
     SettingsTab tabAdvanced;

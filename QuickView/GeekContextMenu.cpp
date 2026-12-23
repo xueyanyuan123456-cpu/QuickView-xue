@@ -183,7 +183,8 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
     SetWindowLongPtrW(menu->m_hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(menu.get()));
 
     menu->CreateResources();
-    if (!menu->m_dcompSurface || !menu->m_d2dContext) {
+    if (!menu->m_dcompSurface || !menu->m_d2dContext || !menu->m_itemFont ||
+        !menu->m_textBrush || !menu->m_hoverBrush || !menu->m_accentBrush) {
         // Resource creation failed — abort cleanly rather than show a blank shell.
         DestroyWindow(menu->m_hwnd);
         menu->m_hwnd = nullptr;
@@ -253,7 +254,8 @@ void GeekContextMenu::ShowSubmenuPopup(HWND parent, int sx, int sy,
     SetWindowLongPtrW(sub->m_hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(sub.get()));
 
     sub->CreateResources();
-    if (!sub->m_dcompSurface || !sub->m_d2dContext) {
+    if (!sub->m_dcompSurface || !sub->m_d2dContext || !sub->m_itemFont ||
+        !sub->m_textBrush || !sub->m_hoverBrush || !sub->m_accentBrush) {
         DestroyWindow(sub->m_hwnd);
         sub->m_hwnd = nullptr;
         return;

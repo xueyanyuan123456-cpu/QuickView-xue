@@ -1098,7 +1098,7 @@ struct AppConfig {
     // --- General ---
     int Language = 0;                   // 0=Auto, 1=EN, 2=CN
     bool SingleInstance = false;
-    bool CheckUpdates = true;
+    bool CheckUpdates = false;   // [Fork] never auto-replace this build with upstream releases
     int UpdateChannel = 0;              // 0=Stable, 1=Pre-release
     std::wstring LastUpdateChannelCheckVer; // App version calibrated against remote channels
     bool NavLoop = true;                // Loop at limits (Global or Folder)
@@ -1159,6 +1159,7 @@ struct AppConfig {
     float CanvasCustomB = 0.2f;
     bool CanvasShowGrid = false; // Overlay grid
     bool AlwaysOnTop = false;
+    int OpenWindowMaxMode = 0;         // 0=Off, 1=Large Only, 2=All
     int OpenFullScreenMode = 0;         // 0=Off, 1=Large Only, 2=All
     bool LockWindowSize = false;
     bool ShowOSD = true;
@@ -1397,6 +1398,40 @@ struct AppConfig {
     int GalleryTriggerMode = 1;         // 0=Hover Auto, 1=Hover Hotspot Delay, 2=Click Hotspot
     bool GalleryExpandOnClickOnly = true; // Require click on expand arrow to avoid accidental hover
     bool GalleryKeepVisibleOnThumbnailClick = false;
+    bool GalleryPinned = false;
+    // Context-menu item visibility (Settings > Control > Context menu)
+    bool MenuShowOpen = true;
+    bool MenuShowRename = true;
+    bool MenuShowEdit = true;
+    bool MenuShowDelete = true;
+    bool MenuShowOpenWith = true;
+    bool MenuShowCopyPixels = true;
+    bool MenuShowCopyFile = true;
+    bool MenuShowCopyPath = true;
+    bool MenuShowCrop = true;
+    bool MenuShowSuperResolution = true;
+    bool MenuShowAiAction = true;
+    bool MenuShowSaveAs = true;
+    bool MenuShowShowInExplorer = true;
+    bool MenuShowOpenFolder = true;
+    bool MenuShowPrint = true;
+    bool MenuShowUndo = true;
+    bool MenuShowTransform = true;
+    bool MenuShowView = true;
+    bool MenuShowColorSpace = true;
+    bool MenuShowSoftProof = true;
+    bool MenuShowWallpaper = true;
+    bool MenuShowSortBy = true;
+    bool MenuShowNavOrder = true;
+    bool MenuShowSettings = true;
+    bool MenuShowExit = true;
+    bool HddOptimize = true;        // HDD sequential prefetch boost
+    bool NavSlideAnim = true;
+    float ToolbarScale = 1.0f;
+    bool ShowFavFloatButton = true;
+    float FavFloatX = -1.0f;
+    float FavFloatY = -1.0f;
+    float FavFloatSize = 64.0f;       // iOS-like slide animation on navigate        // Persist the pinned (always-visible) filmstrip state
     float GalleryTriggerAreaHeight = 20.0f; // Auto hover trigger zone height in logical pixels (5 ~ 100)
     float GalleryDwellTime = 0.18f;        // Dwell time for hotspot hover / expand hotspot in seconds (0.05 ~ 2.0)
     float GalleryExitDelay = 0.80f;        // Exit dismissal delay in seconds (0.10 ~ 3.0)

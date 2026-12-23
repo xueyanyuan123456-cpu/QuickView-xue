@@ -81,6 +81,9 @@ public:
     // winW/H: Window Viewport Size
     // panX/Y: Screen Space Panning Offsets
     HRESULT UpdateTransformMatrix(VisualState vs, float winW, float winH, float zoom, float panX, float panY);
+    void AnimateSlide(float fromOffset);
+    void SetFavButton(float cx, float cy, float size, bool favorited, bool animate, D2D1_COLOR_F accent);
+    void HideFavButton();
     
     // ===== UI Layer Drawing =====
     ID2D1DeviceContext* BeginLayerUpdate(UILayer layer, const RECT* dirtyRect = nullptr);
@@ -264,6 +267,13 @@ private:
     LayerData m_staticLayer;
     LayerData m_dynamicLayer;
     LayerData m_galleryLayer;
+    ComPtr<IDCompositionVisual3> m_favVisual;
+    ComPtr<IDCompositionVisual3> m_favYellowVisual;
+    ComPtr<IDCompositionSurface> m_favSurface;
+    ComPtr<IDCompositionSurface> m_favYellowSurface;
+    ComPtr<IDCompositionScaleTransform> m_favScale;
+    float m_favSize = 0; DWORD m_favAnimEndTick = 0;
+    D2D1_COLOR_F m_favAccent{};
     
     // D2D Device
     ComPtr<ID2D1Device> m_d2dDevice;
@@ -294,4 +304,5 @@ private:
 
     // [Overlay Mode] Root visual opacity (1.0 = fully opaque)
     float m_rootOpacity = 1.0f;
+    DWORD m_slideAnimEndTick = 0;
 };

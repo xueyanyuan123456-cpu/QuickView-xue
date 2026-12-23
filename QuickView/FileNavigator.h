@@ -82,6 +82,12 @@ public:
     void InitializeForBoot(const std::wstring& currentPath, HWND hwnd = nullptr);
     void HydrateBootNavigator();
 
+    // [Favorites] Replace the playlist with an explicit list of files (any folders).
+    // No directory watcher / Explorer cursor / cross-folder traversal while active.
+    // Any later Initialize() returns to normal folder mode.
+    void SetCustomList(const std::vector<std::wstring>& files, const std::wstring& selectPath, HWND hwnd = nullptr);
+    bool IsCustomList() const { return m_customList; }
+
     // If `path` is already in the current playlist (or is a RAW folded
     // behind a rendered sibling), retarget the index and return true.
     // Used to open another file in the same folder without re-listing.
@@ -311,6 +317,7 @@ private:
     std::wstring m_initialBindPath;
     std::optional<ExplorerBindResult> m_pendingExplorerBind;
     bool m_bootDeferredHydration = false;
+    bool m_customList = false;
 
 public:
     std::wstring m_archivePath;

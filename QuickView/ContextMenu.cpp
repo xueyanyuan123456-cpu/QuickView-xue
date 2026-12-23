@@ -36,39 +36,37 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
         return menuStrings.Store(s);
     };
 
-    bool isSrAvailable = (QuickView::PluginHost::Instance().GetSrPluginInstallState() != QuickView::PluginInstallState::NotInstalled) &&
-                         QuickView::PluginHost::Instance().IsSrPluginEnabled();
+    // File-presence only here: GetSrPluginInstallState() LoadLibrary's the
+    // 19 MB ncnn/Vulkan plugin and runs qvx_init, which must not happen on
+    // every right-click (crash/delay risk). Real load happens on SR click.
 
     // ========================================================
     // Top Action Row (4 buttons)
     // ========================================================
-    std::vector<AB> actions = {
-        { IDM_OPEN, AppStrings::g.Context_Open, GeekIcons::Open, true, false },
-        { IDM_RENAME, AppStrings::g.Context_Rename, GeekIcons::Rename, hasImage, false },
-        { IDM_EDIT, AppStrings::g.Context_Edit, GeekIcons::Edit, hasImage, false },
-        { IDM_DELETE, AppStrings::g.Context_Delete, GeekIcons::Delete, hasImage, true /*isDanger*/ },
-    };
+    std::vector<AB> actions;
+    if (g_config.MenuShowOpen)   actions.push_back({ IDM_OPEN, AppStrings::g.Context_Open, GeekIcons::Open, true, false });
+    if (g_config.MenuShowRename) actions.push_back({ IDM_RENAME, AppStrings::g.Context_Rename, GeekIcons::Rename, hasImage, false });
+    if (g_config.MenuShowEdit)   actions.push_back({ IDM_EDIT, AppStrings::g.Context_Edit, GeekIcons::Edit, hasImage, false });
+    if (g_config.MenuShowDelete) actions.push_back({ IDM_DELETE, AppStrings::g.Context_Delete, GeekIcons::Delete, hasImage, true /*isDanger*/ });
 
     // ========================================================
     // Body Menu Items
     // ========================================================
-    std::vector<MI> items;
+    std::vector<MI> items; items.reserve(28);
 
     // --- Open & Copy Group ---
-    items.push_back(MI::Normal(IDM_OPENWITH_DEFAULT, AppStrings::g.Context_OpenWith, GeekIcons::OpenWith).Enabled(hasImage));
-    items.push_back(MI::Normal(IDM_COPY_PIXELS, AppStrings::g.Context_CopyPixels, GeekIcons::Image, getHK(HotkeyAction::CopyPixels)).Enabled(hasImage));
-    items.push_back(MI::Normal(IDM_COPY_FILE, AppStrings::g.Context_CopyFile, GeekIcons::Copy, getHK(HotkeyAction::CopyFileItem)).Enabled(hasImage));
-    items.push_back(MI::Normal(IDM_COPY_PATH, AppStrings::g.Context_CopyPath, GeekIcons::Link, getHK(HotkeyAction::CopyPath)).Enabled(hasImage));
-    items.push_back(MI::Normal(IDM_ENTER_CROP_MODE, AppStrings::g.Context_Crop, GeekIcons::Crop, getHK(HotkeyAction::EnterCropMode)).Enabled(hasImage));
-    items.push_back(MI::Normal(IDM_SUPER_RESOLUTION, AppStrings::g.Context_SuperResolution, GeekIcons::SuperResolution, getHK(HotkeyAction::SuperResolution)).Enabled(hasImage && isSrAvailable));
-    items.push_back(MI::Normal(IDM_AI_ACTION, AppStrings::g.Context_AiAction, GeekIcons::AiAction, getHK(HotkeyAction::AiAction)).Enabled(hasImage));
-    items.push_back(MI::Normal(IDM_SAVE_AS, AppStrings::g.Dialog_ButtonSaveAs, GeekIcons::Save, getHK(HotkeyAction::SaveAs)));
-    items.push_back(MI::Normal(IDM_SHOW_IN_EXPLORER, AppStrings::g.Context_ShowInExplorer, GeekIcons::Explorer, getHK(HotkeyAction::ShowInExplorer)));
-    items.push_back(MI::Normal(IDM_OPEN_FOLDER, AppStrings::g.Context_OpenFolder, GeekIcons::Folder));
-    items.push_back(MI::Normal(IDM_PRINT, AppStrings::g.Context_Print, GeekIcons::Print, getHK(HotkeyAction::Print)));
+    if (g_config.MenuShowOpenWith) items.push_back(MI::Normal(IDM_OPENWITH_DEFAULT, AppStrings::g.Context_OpenWith, GeekIcons::OpenWith).Enabled(hasImage));
+    if (g_config.MenuShowCopyPixels) items.push_back(MI::Normal(IDM_COPY_PIXELS, AppStrings::g.Context_CopyPixels, GeekIcons::Image, getHK(HotkeyAction::CopyPixels)).Enabled(hasImage));
+    if (g_config.MenuShowCopyFile) items.push_back(MI::Normal(IDM_COPY_FILE, AppStrings::g.Context_CopyFile, GeekIcons::Copy, getHK(HotkeyAction::CopyFileItem)).Enabled(hasImage));
+    if (g_config.MenuShowCopyPath) items.push_back(MI::Normal(IDM_COPY_PATH, AppStrings::g.Context_CopyPath, GeekIcons::Link, getHK(HotkeyAction::CopyPath)).Enabled(hasImage));
+    if (g_config.MenuShowCrop) items.push_back(MI::Normal(IDM_ENTER_CROP_MODE, AppStrings::g.Context_Crop, GeekIcons::Crop, getHK(HotkeyAction::EnterCropMode)).Enabled(hasImage));
+    if (g_config.MenuShowSaveAs) items.push_back(MI::Normal(IDM_SAVE_AS, AppStrings::g.Dialog_ButtonSaveAs, GeekIcons::Save, getHK(HotkeyAction::SaveAs)));
+    if (g_config.MenuShowShowInExplorer) items.push_back(MI::Normal(IDM_SHOW_IN_EXPLORER, AppStrings::g.Context_ShowInExplorer, GeekIcons::Explorer, getHK(HotkeyAction::ShowInExplorer)));
+    if (g_config.MenuShowOpenFolder) items.push_back(MI::Normal(IDM_OPEN_FOLDER, AppStrings::g.Context_OpenFolder, GeekIcons::Folder));
+    if (g_config.MenuShowPrint) items.push_back(MI::Normal(IDM_PRINT, AppStrings::g.Context_Print, GeekIcons::Print, getHK(HotkeyAction::Print)));
     
     extern UndoManager g_undoManager;
-    if (g_undoManager.CanUndo()) {
+    if (g_config.MenuShowUndo && g_undoManager.CanUndo()) {
         const wchar_t* undoStr = AppStrings::g.Context_UndoDelete;
         UndoType lastType = g_undoManager.GetLastActionType();
         if (lastType == UndoType::Rename) undoStr = AppStrings::g.Context_UndoRename;
@@ -79,7 +77,7 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
     items.push_back(MI::Sep());
 
     // --- Transform Submenu ---
-    items.push_back(MI::Sub(AppStrings::g.Context_Transform, GeekIcons::Transform, {
+    if (g_config.MenuShowTransform) items.push_back(MI::Sub(AppStrings::g.Context_Transform, GeekIcons::Transform, {
         MI::Normal(IDM_ROTATE_CW, AppStrings::g.Context_RotateCW, nullptr, getHK(HotkeyAction::RotateCW)),
         MI::Normal(IDM_ROTATE_CCW, AppStrings::g.Context_RotateCCW, nullptr, getHK(HotkeyAction::RotateCCW)),
         MI::Normal(IDM_FLIP_H, AppStrings::g.Context_FlipH, nullptr, getHK(HotkeyAction::FlipH)),
@@ -116,7 +114,7 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
         viewItems.push_back(MI::Check(IDM_SLIDESHOW, AppStrings::g.Context_SlideshowMode, g_slideshowState.IsActive, nullptr, getHK(HotkeyAction::ToggleSlideshow)));
         viewItems.push_back(MI::Check(IDM_TOGGLE_SPAN, AppStrings::g.Context_SpanDisplays, isCrossMonitor, nullptr, getHK(HotkeyAction::ToggleSpan)));
 
-        items.push_back(MI::Sub(AppStrings::g.Context_View, GeekIcons::Eye, std::move(viewItems)));
+        if (g_config.MenuShowView) items.push_back(MI::Sub(AppStrings::g.Context_View, GeekIcons::Eye, std::move(viewItems)));
     }
 
     // --- Color Space Submenu ---
@@ -143,7 +141,7 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
             case 5: cmsLabel += AppStrings::g.Settings_Option_CmsGray; break;
             case 6: cmsLabel += AppStrings::g.Settings_Option_CmsProPhoto; break;
         }
-        items.push_back(MI::Sub(cacheStr(cmsLabel), GeekIcons::Color, std::move(cmsItems)));
+        if (g_config.MenuShowColorSpace) items.push_back(MI::Sub(cacheStr(cmsLabel), GeekIcons::Color, std::move(cmsItems)));
     }
 
     // --- Soft Proofing Submenu ---
@@ -181,11 +179,11 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
             bool sel = (softProofProfilePath == profiles[i]);
             proofItems.push_back(MI::Check(IDM_SOFT_PROOF_BASE + i, cacheStr(fn), sel));
         }
-        items.push_back(MI::Sub(cacheStr(proofLabel), GeekIcons::SoftProof, std::move(proofItems)).Checked(enableSoftProofing));
+        if (g_config.MenuShowSoftProof) items.push_back(MI::Sub(cacheStr(proofLabel), GeekIcons::SoftProof, std::move(proofItems)).Checked(enableSoftProofing));
     }
 
     // --- Wallpaper Submenu ---
-    items.push_back(MI::Sub(AppStrings::g.Context_SetAsWallpaper, GeekIcons::Wallpaper, {
+    if (g_config.MenuShowWallpaper) items.push_back(MI::Sub(AppStrings::g.Context_SetAsWallpaper, GeekIcons::Wallpaper, {
         MI::Normal(IDM_WALLPAPER_FILL, AppStrings::g.Context_WallpaperFill),
         MI::Normal(IDM_WALLPAPER_FIT, AppStrings::g.Context_WallpaperFit),
         MI::Normal(IDM_WALLPAPER_TILE, AppStrings::g.Context_WallpaperTile),
@@ -200,7 +198,7 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
     }
 
     // --- Sort Submenu ---
-    items.push_back(MI::Sub(AppStrings::g.Context_SortBy, GeekIcons::Sort, {
+    if (g_config.MenuShowSortBy) items.push_back(MI::Sub(AppStrings::g.Context_SortBy, GeekIcons::Sort, {
         MI::Check(IDM_SORT_AUTO, AppStrings::g.Settings_Option_SortAuto, g_runtime.SortOrder == 0),
         MI::Check(IDM_SORT_NAME, AppStrings::g.Settings_Option_SortName, g_runtime.SortOrder == 1),
         MI::Check(IDM_SORT_MODIFIED, AppStrings::g.Settings_Option_SortModified, g_runtime.SortOrder == 2),
@@ -213,7 +211,7 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
     }));
 
     // --- Navigation Submenu ---
-    items.push_back(MI::Sub(AppStrings::g.Context_NavOrder, GeekIcons::Navigation, {
+    if (g_config.MenuShowNavOrder) items.push_back(MI::Sub(AppStrings::g.Context_NavOrder, GeekIcons::Navigation, {
         MI::Check(IDM_NAV_LOOP, AppStrings::g.Settings_Option_NavLoop, g_runtime.NavLoop),
         MI::Check(IDM_NAV_THROUGH, AppStrings::g.Settings_Option_NavThrough, g_runtime.NavTraverse),
     }));
@@ -221,8 +219,8 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
     items.push_back(MI::Sep());
 
     // --- Settings Group ---
-    items.push_back(MI::Normal(IDM_SETTINGS, AppStrings::g.Context_Settings, GeekIcons::Settings));
-    items.push_back(MI::Normal(IDM_EXIT, AppStrings::g.Context_Exit, GeekIcons::Exit, L"MButton"));
+    if (g_config.MenuShowSettings) items.push_back(MI::Normal(IDM_SETTINGS, AppStrings::g.Context_Settings, GeekIcons::Settings));
+    if (g_config.MenuShowExit) items.push_back(MI::Normal(IDM_EXIT, AppStrings::g.Context_Exit, GeekIcons::Exit, L"MButton"));
 
     // ========================================================
     // Show the Geek Glass menu

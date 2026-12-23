@@ -144,12 +144,11 @@ void WebViewThumbService::Shutdown() {
 }
 
 std::wstring WebViewThumbService::UserDataFolder() {
-    wchar_t base[MAX_PATH] = {};
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) {
+    const std::wstring root = SystemInfo::GetLocalAppDataDir();
+    if (root.empty()) {
         return L"QuickView_WV2_Thumb";
     }
-    return std::wstring(base) + L"\\QuickView\\WebView2Thumb";
+    return root + (SystemInfo::IsPackagedApp() ? L"\\QuickView\\WebView2Thumb" : L"\\WebView2Thumb");
 }
 
 std::wstring WebViewThumbService::BuildHtml(const std::vector<uint8_t>& utf8Xml, bool highResFill) {

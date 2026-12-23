@@ -10,6 +10,7 @@
 #include "SettingsOverlay.h"
 #include "HelpOverlay.h"
 #include "ThemePalette.h"
+#include "FavoritesStore.h"
 
 using QuickView::UI::GeekIconRenderer;
 
@@ -29,6 +30,8 @@ Toolbar::Toolbar() {
 
       {ToolbarButtonID::LockSize, Icons::Lock, {}, true, false},
       {ToolbarButtonID::Gallery, Icons::Gallery, {}, true},
+      {ToolbarButtonID::FavoritesOpen, Icons::Heart, {}, true, false},
+      {ToolbarButtonID::FavoritesExit, Icons::Close, {}, true, false},
 
       {ToolbarButtonID::Exif, Icons::Info, {}, true, false},
       {ToolbarButtonID::RawToggle, Icons::Raw, {}, false, false},
@@ -76,6 +79,7 @@ Toolbar::Toolbar() {
 Toolbar::~Toolbar() {}
 
 void Toolbar::SetUIScale(float scale) {
+  scale *= g_config.ToolbarScale;
   if (scale < 0.75f)
     scale = 0.75f;
   if (scale > 4.0f)
@@ -212,6 +216,7 @@ void Toolbar::UpdateLayout(float winW, float winH) {
       {ToolbarButtonID::Pin},
       {ToolbarButtonID::FlipH},
       {ToolbarButtonID::LockSize},
+      {ToolbarButtonID::Favorite},
       {ToolbarButtonID::Gallery},
       {ToolbarButtonID::CompareToggle},
       {ToolbarButtonID::Exif},
@@ -357,6 +362,7 @@ void Toolbar::UpdateLayout(float winW, float winH) {
       }
       return true;
     }
+    if (btn.id == ToolbarButtonID::FavoritesExit) return GetPaneContext(PaneSlot::Primary).navigator.IsCustomList();
     if (m_animMode || m_slideshowMode) {
       if (btn.id == ToolbarButtonID::AnimDirtyRect) return m_animMode && g_config.ShowDirtyRectButton;
       if (btn.id == ToolbarButtonID::Prev || btn.id == ToolbarButtonID::Next || btn.id == ToolbarButtonID::Exif || btn.id == ToolbarButtonID::LockSize) return true;
@@ -483,6 +489,9 @@ void Toolbar::UpdateLayout(float winW, float winH) {
       btn.isToggled = m_isPinned;
       btn.iconGlyph = m_isPinned ? Icons::Unpin : Icons::Pin;
     }
+    if (btn.id == ToolbarButtonID::Favorite) {
+        btn.isToggled = QuickView::Favorites::Contains(GetPaneContext(PaneSlot::Primary).path);
+    }
     if (btn.id == ToolbarButtonID::LockSize) {
         btn.isToggled = g_runtime.LockWindowSize;
         btn.iconGlyph = g_runtime.LockWindowSize ? Icons::Lock : Icons::Unlock;
@@ -559,6 +568,9 @@ const wchar_t *GetTooltipText(const ToolbarButton &btn) {
                          : AppStrings::g.Toolbar_Tooltip_Lock;
   case ToolbarButtonID::Gallery:
     return AppStrings::g.Toolbar_Tooltip_Gallery;
+  case ToolbarButtonID::Favorite:
+    return btn.isToggled ? QvTr(L"Remove from favorites", L"\u53d6\u6d88\u6536\u85cf", L"\u53d6\u6d88\u6536\u85cf")
+                         : QvTr(L"Add to favorites", L"\u6536\u85cf", L"\u6536\u85cf");
   case ToolbarButtonID::Exif:
     return AppStrings::g.Toolbar_Tooltip_Info;
   case ToolbarButtonID::RawToggle:

@@ -87,6 +87,9 @@ public:
 
     // --- Plugin Lifecycle & Version State ---
     PluginInstallState GetSrPluginInstallState() const;
+    // Cheap existence check only: never loads the plugin DLL. Safe for
+    // hot UI paths (context menu) where a native load could crash/delay.
+    bool IsSrPluginFilePresent() const;
     std::string GetInstalledPluginVersion() const;
     std::string GetTargetPluginVersion() const { return QVX_OFFICIAL_SR_PLUGIN_VERSION; }
     static int ComparePluginVersions(std::string_view a, std::string_view b) noexcept;
@@ -148,6 +151,8 @@ public:
     // --- Dynamic Model Catalog API ---
     // Returns all supported models declared by the active SR plugin
     std::vector<SrModelEntry> GetCurrentSrModels() const;
+    // File-scan only model list; never loads the plugin DLL (Settings-safe).
+    std::vector<SrModelEntry> GetBundledSrModels() const;
     float GetCurrentSrModelScale() const;
     std::wstring GetModelDisplayName(const std::string& modelId) const;
 
@@ -183,6 +188,18 @@ public:
         uint32_t inWidth, uint32_t inHeight,
         ID3D11Texture2D* outTexture,
         uint32_t outWidth, uint32_t outHeight,
+        QVX_CancelPredicate checkCancel = nullptr,
+        void* cancelUserData = nullptr,
+        QVX_ProgressCallback onProgress = nullptr,
+        void* progressUserData = nullptr
+    );
+
+    // Pixel path: BGRA in/out, plugin does no D3D calls (avoids d3d11.dll
+    // crash with hook layers). Returns QVX_E_FAIL if export missing.
+    int32_t ExecuteSrUpscalePixels(
+        ID3D11Device* pDevice,
+        const uint8_t* inBgra, uint32_t inWidth, uint32_t inHeight,
+        uint8_t* outBgra, uint32_t outWidth, uint32_t outHeight,
         QVX_CancelPredicate checkCancel = nullptr,
         void* cancelUserData = nullptr,
         QVX_ProgressCallback onProgress = nullptr,

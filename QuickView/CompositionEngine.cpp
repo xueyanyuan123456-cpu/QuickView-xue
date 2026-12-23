@@ -1205,7 +1205,7 @@ HRESULT CompositionEngine::UpdateTransformMatrix(VisualState vs, float /*winW*/,
     if (targetChanged) {
         m_scaleTransform->SetScaleX(targetScaleX);
         m_scaleTransform->SetScaleY(targetScaleY);
-        m_translateTransform->SetOffsetX(effectivePanX);
+        if (GetTickCount() >= m_slideAnimEndTick) m_translateTransform->SetOffsetX(effectivePanX);
         m_translateTransform->SetOffsetY(effectivePanY);
     }
     
@@ -1549,4 +1549,111 @@ void CompositionEngine::SetWebViewProxyOpacity(float opacity) {
             SetVisualOpacitySafe(activeLayer.visual.Get(), opacity);
         }
     }
+}
+
+
+void CompositionEngine::HideFavButton() {
+    if (m_favVisual) m_favVisual->SetOpacity(0.0f);
+    if (m_favYellowVisual) m_favYellowVisual->SetOpacity(0.0f);
+    if (m_device) m_device->Commit();
+}
+void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favorited, bool animate, D2D1_COLOR_F accent) {
+    if (!m_device || !m_rootVisual) return;
+    const UINT S = 192;
+    bool needDraw = !m_favVisual || fabsf(m_favSize - size) > 0.5f ||
+        fabsf(m_favAccent.r-accent.r)>0.01f || fabsf(m_favAccent.g-accent.g)>0.01f || fabsf(m_favAccent.b-accent.b)>0.01f;
+    if (!m_favVisual) {
+        ComPtr<IDCompositionVisual2> v1,v2; m_device->CreateVisual(&v1); m_device->CreateVisual(&v2); v1.As(&m_favVisual); v2.As(&m_favYellowVisual);
+        m_device->CreateScaleTransform(&m_favScale);
+        m_favScale->SetCenterX(S*0.5f); m_favScale->SetCenterY(S*0.5f);
+        m_rootVisual->AddVisual(m_favVisual.Get(), TRUE, m_dynamicLayer.visual.Get());
+        m_rootVisual->AddVisual(m_favYellowVisual.Get(), TRUE, m_favVisual.Get());
+    }
+    if (needDraw) {
+        m_favSize = size; m_favAccent = accent;
+        for (int v = 0; v < 2; ++v) {
+            auto& surf = v ? m_favYellowSurface : m_favSurface;
+            surf.Reset();
+            m_device->CreateSurface(S, S, kUiSurfaceFormat, DXGI_ALPHA_MODE_PREMULTIPLIED, &surf);
+            // Own context: SetFavButton is called mid static-layer draw, must not hijack m_pendingContext
+            ComPtr<ID2D1DeviceContext> favDc; m_d2dDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &favDc);
+            POINT off{}; ComPtr<IDXGISurface> dxgi;
+            if (!favDc || FAILED(surf->BeginDraw(nullptr, IID_PPV_ARGS(&dxgi), &off))) continue;
+            D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET|D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1::PixelFormat(kUiSurfaceFormat, D2D1_ALPHA_MODE_PREMULTIPLIED));
+            ComPtr<ID2D1Bitmap1> target; favDc->CreateBitmapFromDxgiSurface(dxgi.Get(), &props, &target);
+            favDc->SetTarget(target.Get()); favDc->BeginDraw();
+            favDc->SetTransform(D2D1::Matrix3x2F::Translation((float)off.x,(float)off.y));
+            ID2D1DeviceContext* dc = favDc.Get();
+            dc->Clear(D2D1::ColorF(0,0,0,0));
+            ComPtr<ID2D1SolidColorBrush> brush;
+            D2D1_COLOR_F ac = accent; ac.a = 1.0f;
+            dc->CreateSolidColorBrush(ac, &brush);
+            dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(S*0.5f,S*0.5f), S*0.5f, S*0.5f), brush.Get());
+            ComPtr<ID2D1SolidColorBrush> star;
+            dc->CreateSolidColorBrush(v ? D2D1::ColorF(1.0f,0.84f,0.0f,1.0f) : D2D1::ColorF(1,1,1,1), &star);
+            float isz = S*0.52f;
+            // star polygon
+            ComPtr<ID2D1PathGeometry> geo;
+            ComPtr<ID2D1Factory> fac; dc->GetFactory(&fac);
+            fac->CreatePathGeometry(&geo);
+            ComPtr<ID2D1GeometrySink> sink; geo->Open(&sink);
+            for (int i=0;i<10;i++) {
+                double ang = -3.14159265/2 + i*3.14159265/5;
+                float rad = (i%2==0)? isz*0.5f : isz*0.21f;
+                D2D1_POINT_2F pt = D2D1::Point2F(S*0.5f + (float)cos(ang)*rad, S*0.5f + (float)sin(ang)*rad);
+                if (i==0) sink->BeginFigure(pt, D2D1_FIGURE_BEGIN_FILLED); else sink->AddLine(pt);
+            }
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED); sink->Close();
+            dc->FillGeometry(geo.Get(), star.Get());
+            dc->EndDraw(); dc->SetTarget(nullptr);
+            surf->EndDraw();
+        }
+        m_favVisual->SetContent(m_favSurface.Get());
+        m_favYellowVisual->SetContent(m_favYellowSurface.Get());
+    }
+    float baseScale = size / (float)S;
+    for (auto* vis : {m_favVisual.Get(), m_favYellowVisual.Get()}) {
+        vis->SetOffsetX(cx - S*0.5f);
+        vis->SetOffsetY(cy - S*0.5f);
+        vis->SetTransform(m_favScale.Get());
+    }
+    if (animate) {
+        // Native DComp spring-like overshoot: scale 0.7 -> 1.18 -> 1.0 (cubic segments, compositor vsync)
+        ComPtr<IDCompositionAnimation> anim;
+        m_device->CreateAnimation(&anim);
+        double T1=0.16, T2=0.30; m_favAnimEndTick = GetTickCount() + 500;
+        float s0=baseScale*0.45f, s1=baseScale*1.38f, s2=baseScale;
+        anim->AddCubic(0.0, s0, (float)(3*(s1-s0)/T1), (float)(-3*(s1-s0)/(T1*T1)), (float)((s1-s0)/(T1*T1*T1)));
+        anim->AddCubic(T1, s1, 0.0f, (float)(-3*(s1-s2)/(T2*T2)), (float)(2*(s1-s2)/(T2*T2*T2)));
+        anim->End(T1+T2, s2);
+        m_favScale->SetScaleX(anim.Get());
+        m_favScale->SetScaleY(anim.Get());
+        // Crossfade white<->yellow natively
+        ComPtr<IDCompositionAnimation> fadeIn, fadeOut;
+        m_device->CreateAnimation(&fadeIn); m_device->CreateAnimation(&fadeOut);
+        fadeIn->AddCubic(0.0, 0.0f, 3.0f/0.25f, -3.0f/(0.25f*0.25f), 1.0f/(0.25f*0.25f*0.25f));
+        fadeIn->End(0.25, 1.0f);
+        fadeOut->AddCubic(0.0, 1.0f, -3.0f/0.25f, 3.0f/(0.25f*0.25f), -1.0f/(0.25f*0.25f*0.25f));
+        fadeOut->End(0.25, 0.0f);
+        if (favorited) { m_favYellowVisual->SetOpacity(fadeIn.Get()); m_favVisual->SetOpacity(fadeOut.Get()); }
+        else { m_favVisual->SetOpacity(fadeIn.Get()); m_favYellowVisual->SetOpacity(fadeOut.Get()); }
+    } else if (GetTickCount() >= m_favAnimEndTick) {
+        m_favScale->SetScaleX(baseScale); m_favScale->SetScaleY(baseScale);
+        m_favVisual->SetOpacity(favorited?0.0f:1.0f);
+        m_favYellowVisual->SetOpacity(favorited?1.0f:0.0f);
+    }
+    m_device->Commit();
+}
+
+void CompositionEngine::AnimateSlide(float fromOffset) {
+    if (!m_device || !m_translateTransform) return;
+    ComPtr<IDCompositionAnimation> anim;
+    if (FAILED(m_device->CreateAnimation(&anim)) || !anim) return;
+    const double T = 0.28;
+    float A = fromOffset;
+    anim->AddCubic(0.0, A, (float)(-3.0 * A / T), (float)(3.0 * A / (T * T)), (float)(-A / (T * T * T)));
+    anim->End(T, 0.0f);
+    m_translateTransform->SetOffsetX(anim.Get());
+    m_slideAnimEndTick = GetTickCount() + 300;
+    m_device->Commit();
 }

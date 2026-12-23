@@ -103,7 +103,8 @@ namespace GeekIcons {
     extern const VectorIcon HelpCloseVector;      // 0xE8BB
     extern const VectorIcon BackVector;           // 0xE72B
 
-    extern const VectorIcon StarVector;           // 0xEB51
+    extern const VectorIcon StarVector;
+    extern const VectorIcon HeartVector;           // 0xEB51
     extern const VectorIcon PersonalizeVector;    // 0xE771
     extern const VectorIcon VisualsVector;        // 0xE790
     extern const VectorIcon ControlVector;        // 0xE967
@@ -181,6 +182,7 @@ namespace GeekIcons {
     inline IconGlyph Back             = &BackVector;
 
     inline IconGlyph Star             = &StarVector;
+    inline IconGlyph Heart            = &HeartVector;
     inline IconGlyph Personalize      = &PersonalizeVector;
     inline IconGlyph Visuals          = &VisualsVector;
     inline IconGlyph Control          = &ControlVector;

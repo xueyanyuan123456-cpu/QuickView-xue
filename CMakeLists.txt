@@ -239,7 +239,9 @@ endif()
 set_target_properties(QuickView PROPERTIES 
     WIN32_EXECUTABLE TRUE
 )
-target_compile_definitions(QuickView PRIVATE UNICODE _UNICODE)
+# [Fork] Per-build instance name; isolates IPC names between different builds.
+set(QV_INSTANCE "dev" CACHE STRING "Instance name baked into this build (mutex / pipe names)")
+target_compile_definitions(QuickView PRIVATE UNICODE _UNICODE "QV_INSTANCE_W=L\"${QV_INSTANCE}\"")
 
 # Note: Manifest is handled via QuickView.rc
 

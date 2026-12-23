@@ -41,7 +41,6 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
     // every right-click (crash/delay risk). Real load happens on SR click.
     static bool s_srPresent = false; static DWORD s_srCheckTick = 0;
     if (GetTickCount() - s_srCheckTick > 2000) { s_srCheckTick = GetTickCount(); s_srPresent = QuickView::PluginHost::Instance().IsSrPluginFilePresent(); }
-    bool isSrAvailable = s_srPresent;
 
     // ========================================================
     // Top Action Row (4 buttons)

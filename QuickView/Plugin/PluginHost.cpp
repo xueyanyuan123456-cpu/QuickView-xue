@@ -468,6 +468,36 @@ bool PluginHost::EnsureSrModuleLoaded() {
         return false;
     }
 
+    // Crash isolation: probe the plugin in a throwaway child process
+    // first. The shipped sr_ncnn_vulkan.qvx can AV inside its static
+    // initializers/qvx_init on some systems; that must never kill the
+    // viewer. Only load in-process after the probe exits cleanly.
+    {
+        static std::wstring s_probedPath;
+        static bool s_probeOk = false;
+        if (s_probedPath != fullPath) {
+            s_probedPath = fullPath;
+            s_probeOk = false;
+            wchar_t exePath[MAX_PATH * 2]{};
+            if (GetModuleFileNameW(nullptr, exePath, static_cast<DWORD>(std::size(exePath))) > 0) {
+                std::wstring cmd = L"\"" + std::wstring(exePath) + L"\" --qvx-probe \"" + fullPath + L"\"";
+                STARTUPINFOW si{}; si.cb = sizeof(si);
+                PROCESS_INFORMATION pi{};
+                if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
+                                   CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                    DWORD wait = WaitForSingleObject(pi.hProcess, 15000);
+                    DWORD exitCode = 1;
+                    if (wait == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &exitCode);
+                    else TerminateProcess(pi.hProcess, 1);
+                    CloseHandle(pi.hThread);
+                    CloseHandle(pi.hProcess);
+                    s_probeOk = (wait == WAIT_OBJECT_0 && exitCode == 0);
+                }
+            }
+        }
+        if (!s_probeOk) return false;
+    }
+
     if (!m_hSrModule) {
         m_hSrModule = LoadLibraryExW(fullPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         if (!m_hSrModule) {
@@ -770,7 +800,8 @@ void PluginHost::LoadConfig(const wchar_t* iniPath) {
     m_installCacheValid = false;
     m_modelsCacheValid = false;
 
-    m_enableSrPlugin = (GetPrivateProfileIntW(L"SuperResolution", L"EnableSrPlugin", 0, iniPath) != 0);
+    // Bundled-plugin builds: enabled by default when the key is absent.
+    m_enableSrPlugin = (GetPrivateProfileIntW(L"SuperResolution", L"EnableSrPlugin", 1, iniPath) != 0);
 
     wchar_t pathBuf[MAX_PATH] = { 0 };
     GetPrivateProfileStringW(L"SuperResolution", L"SrPluginPath", L"plugins\\sr\\sr_ncnn_vulkan\\sr_ncnn_vulkan.qvx", pathBuf, MAX_PATH, iniPath);

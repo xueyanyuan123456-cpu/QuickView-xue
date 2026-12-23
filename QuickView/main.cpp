@@ -8586,13 +8586,14 @@ static bool TryRunToolProcessFromCommandLine(int* outExitCode) {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return false;
 
-    enum class ToolMode { None, DecodeWorker, Uninstall };
+    enum class ToolMode { None, DecodeWorker, Uninstall, QvxProbe };
     ToolMode mode = ToolMode::None;
 
     for (int i = 1; i < argc; ++i) {
         if (!argv[i]) continue;
         if (_wcsicmp(argv[i], L"--decode-worker") == 0) { mode = ToolMode::DecodeWorker; break; }
         if (_wcsicmp(argv[i], L"--uninstall") == 0) { mode = ToolMode::Uninstall; break; }
+        if (_wcsicmp(argv[i], L"--qvx-probe") == 0) { mode = ToolMode::QvxProbe; break; }
     }
 
     if (mode == ToolMode::None) {
@@ -8602,6 +8603,24 @@ static bool TryRunToolProcessFromCommandLine(int* outExitCode) {
 
     switch (mode) {
         case ToolMode::DecodeWorker: *outExitCode = RunDecodeWorker(argc, argv); break;
+        case ToolMode::QvxProbe: {
+            // Isolated plugin probe: load + qvx_init in this throwaway
+            // process so a crashing plugin cannot take the viewer down.
+            *outExitCode = 3;
+            for (int i = 1; i + 1 < argc; ++i) {
+                if (_wcsicmp(argv[i], L"--qvx-probe") != 0) continue;
+                HMODULE hMod = LoadLibraryExW(argv[i + 1], nullptr,
+                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+                if (!hMod) hMod = LoadLibraryW(argv[i + 1]);
+                if (!hMod) break;
+                using QvxInitFn = bool (*)(const void**);
+                auto pfnInit = reinterpret_cast<QvxInitFn>(GetProcAddress(hMod, "qvx_init"));
+                const void* header = nullptr;
+                if (pfnInit && pfnInit(&header) && header) *outExitCode = 0;
+                break;
+            }
+            break;
+        }
         case ToolMode::Uninstall:
             SettingsOverlay::UnregisterAssociations();
             *outExitCode = 0;

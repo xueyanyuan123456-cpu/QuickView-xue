@@ -561,6 +561,15 @@ static QVX_SR_Context NcnnVulkan_CreateContext(ID3D11Device* pD3D11Device, const
 
     impl->d3d11Device = pD3D11Device;
     pD3D11Device->GetImmediateContext(&impl->d3d11Context);
+    // Upscale runs on a worker thread while the UI renders with the same
+    // immediate context: without multithread protection d3d11.dll crashes
+    // (null deref) under concurrent CopyResource/Map vs Draw.
+    {
+        Microsoft::WRL::ComPtr<ID3D11Multithread> mt;
+        if (impl->d3d11Context && SUCCEEDED(impl->d3d11Context.As(&mt)) && mt) {
+            mt->SetMultithreadProtected(TRUE);
+        }
+    }
 
     if (model_id && strlen(model_id) > 0) {
         impl->currentModelId = model_id;

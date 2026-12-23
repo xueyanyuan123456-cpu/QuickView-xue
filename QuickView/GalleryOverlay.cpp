@@ -30,16 +30,15 @@ extern D2D1_SIZE_F GetVisualImageSize();
 // Filmstrip corner buttons: one shared geometry for draw / hover / click so
 // the visible icon and its hit area can never drift apart.
 static D2D1_RECT_F PinHitRect(float scale) {
-    return D2D1::RectF(8.0f * scale, 8.0f * scale, 32.0f * scale, 32.0f * scale);
+    return D2D1::RectF(6.0f * scale, 6.0f * scale, 46.0f * scale, 46.0f * scale);
 }
 static D2D1_RECT_F PinIconRect(float scale) {
-    return D2D1::RectF(11.0f * scale, 11.0f * scale, 29.0f * scale, 29.0f * scale);
+    return D2D1::RectF(12.0f * scale, 12.0f * scale, 40.0f * scale, 40.0f * scale);
 }
-static D2D1_RECT_F FavoritesFilmstripRect(float winW, float scale) {
-    const float w = 96.0f * scale;
-    const float right = winW - 12.0f * scale;
-    const float left = (std::max)(44.0f * scale, right - w);
-    return D2D1::RectF(left, 8.0f * scale, right, 38.0f * scale);
+// Favorites pill sits under the pin button on the left, clear of the
+// window min/max/close buttons at the top-right.
+static D2D1_RECT_F FavoritesFilmstripRect(float /*winW*/, float scale) {
+    return D2D1::RectF(6.0f * scale, 52.0f * scale, 124.0f * scale, 92.0f * scale);
 }
 static bool PointInRect(float x, float y, const D2D1_RECT_F& r) {
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
@@ -1204,7 +1203,7 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
             m_brushBg->SetColor(pillClr);
             m_brushBg->SetOpacity(favAlpha);
             pDC->FillRoundedRectangle(
-                D2D1::RoundedRect(favRect, 15.0f * g_uiScale, 15.0f * g_uiScale), m_brushBg.Get());
+                D2D1::RoundedRect(favRect, 20.0f * g_uiScale, 20.0f * g_uiScale), m_brushBg.Get());
             ID2D1SolidColorBrush* pFavBrush = nullptr;
             if (lit) {
                 m_brushSelection->SetOpacity(favAlpha);
@@ -1216,8 +1215,8 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
                 m_brushText->SetOpacity(favAlpha);
                 pFavBrush = m_brushText.Get();
             }
-            const float starSize = 16.0f * g_uiScale;
-            const float starX = favRect.left + 12.0f * g_uiScale;
+            const float starSize = 20.0f * g_uiScale;
+            const float starX = favRect.left + 14.0f * g_uiScale;
             const float starY = (favRect.top + favRect.bottom - starSize) / 2.0f;
             QuickView::UI::GeekIconRenderer::DrawVectorIcon(
                 pDC, GeekIcons::StarVector,
@@ -1267,11 +1266,11 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         float opacityFinal = barAlpha * m_transitionProgress;
         
         // --- Slider ---
-        float sliderW = 120.0f * scale;
+        float sliderW = 180.0f * scale;
         float sliderCx = size.width / 2.0f;
         float sliderLeft = sliderCx - sliderW / 2.0f;
         float sliderRight = sliderCx + sliderW / 2.0f;
-        float trackH = 2.0f * scale;
+        float trackH = 3.0f * scale;
         
         // Thumb position: map m_preferredCellWidth strictly to [80px, 300px] using discrete snapping
         bool isAutoMode = (g_config.GalleryThumbnailSize == 0);
@@ -1286,7 +1285,7 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         }
         
         float thumbX = sliderLeft + normalized * sliderW;
-        float thumbR = (m_gridSliderHover || m_gridSliderDragging) ? 6.5f * scale : 5.5f * scale;
+        float thumbR = (m_gridSliderHover || m_gridSliderDragging) ? 9.0f * scale : 8.0f * scale;
         
         // Draw track background
         D2D1_COLOR_F trackBgClr = isLight
@@ -1312,33 +1311,33 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         pDC->FillEllipse(D2D1::Ellipse(D2D1::Point2F(thumbX, barCenterY), thumbR, thumbR), m_brushText.Get());
         
         // "auto" label button at left end of slider (accent in auto mode, gray and interactive in manual mode)
-        if (m_textFormatStats) {
+        if (m_textFormat) {
             float labelOpacity = isAutoMode ? 1.0f : (m_gridAutoHover ? 0.75f : 0.45f); // Interactive hover state feedback
             D2D1_COLOR_F labelClr = isAutoMode ? accClr : txtClr;
             m_brushText->SetColor(labelClr);
             m_brushText->SetOpacity(opacityFinal * labelOpacity);
             
             // Set trailing alignment for perfect right-alignment matching the slider gap
-            m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+            m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
             
-            D2D1_RECT_F labelRect = D2D1::RectF(sliderLeft - 100.0f * scale, barCenterY - 8.0f * scale, sliderLeft - 8.0f * scale, barCenterY + 8.0f * scale);
-            pDC->DrawText(L"auto", 4, m_textFormatStats.Get(), labelRect, m_brushText.Get(),
+            D2D1_RECT_F labelRect = D2D1::RectF(sliderLeft - 100.0f * scale, barCenterY - 10.0f * scale, sliderLeft - 8.0f * scale, barCenterY + 10.0f * scale);
+            pDC->DrawText(L"auto", 4, m_textFormat.Get(), labelRect, m_brushText.Get(),
                 D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 
             // Restore default leading alignment
-            m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+            m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         }
         
         // "+" label at right end of slider
-        if (m_textFormatStats) {
+        if (m_textFormat) {
             m_brushText->SetColor(txtClr);
             m_brushText->SetOpacity(opacityFinal * 0.45f);
             
             // Make sure leading alignment is active for the "+" label
-            m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+            m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             
-            D2D1_RECT_F plusRect = D2D1::RectF(sliderRight + 8.0f * scale, barCenterY - 8.0f * scale, sliderRight + 108.0f * scale, barCenterY + 8.0f * scale);
-            pDC->DrawText(L"+", 1, m_textFormatStats.Get(), plusRect, m_brushText.Get(),
+            D2D1_RECT_F plusRect = D2D1::RectF(sliderRight + 8.0f * scale, barCenterY - 10.0f * scale, sliderRight + 108.0f * scale, barCenterY + 10.0f * scale);
+            pDC->DrawText(L"+", 1, m_textFormat.Get(), plusRect, m_brushText.Get(),
                 D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
         
@@ -1346,8 +1345,8 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         {
             const bool favActive = (m_pNav && m_pNav->IsCustomList());
             const bool lit = favActive || m_favHover;
-            const float favIcon = 14.0f * scale;
-            const float favX = 20.0f * scale;
+            const float favIcon = 20.0f * scale;
+            const float favX = 24.0f * scale;
             D2D1_RECT_F favIconRect = D2D1::RectF(favX, barCenterY - favIcon / 2.0f, favX + favIcon, barCenterY + favIcon / 2.0f);
             ID2D1SolidColorBrush* pFavBrush = nullptr;
             if (lit) {
@@ -1360,12 +1359,12 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
                 pFavBrush = m_brushText.Get();
             }
             QuickView::UI::GeekIconRenderer::DrawVectorIcon(pDC, GeekIcons::StarVector, favIconRect, pFavBrush);
-            if (m_textFormatStats) {
+            if (m_textFormat) {
                 const wchar_t* favLabel = QvTr(L"Favorites", L"\u6536\u85cf\u5939", L"\u6536\u85cf\u593e");
-                m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-                D2D1_RECT_F favTextRect = D2D1::RectF(favX + favIcon + 6.0f * scale, barCenterY - 8.0f * scale,
-                                                      favX + favIcon + 6.0f * scale + 100.0f * scale, barCenterY + 8.0f * scale);
-                pDC->DrawText(favLabel, (UINT32)wcslen(favLabel), m_textFormatStats.Get(), favTextRect, pFavBrush,
+                m_textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+                D2D1_RECT_F favTextRect = D2D1::RectF(favX + favIcon + 6.0f * scale, barCenterY - 10.0f * scale,
+                                                      favX + favIcon + 6.0f * scale + 100.0f * scale, barCenterY + 10.0f * scale);
+                pDC->DrawText(favLabel, (UINT32)wcslen(favLabel), m_textFormat.Get(), favTextRect, pFavBrush,
                               D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             }
             m_brushSelection->SetOpacity(1.0f);
@@ -1374,7 +1373,7 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         }
 
         // --- Close button ---
-        float closeSize = 14.0f * scale;
+        float closeSize = 20.0f * scale;
         float closeX = size.width - 20.0f * scale - closeSize;
         float closeY = barCenterY - closeSize / 2.0f;
         D2D1_RECT_F closeRect = D2D1::RectF(closeX, closeY, closeX + closeSize, closeY + closeSize);
@@ -1619,28 +1618,28 @@ bool GalleryOverlay::OnLButtonDown(int x, int y) {
             // Favorites entry (left side of the bar)
             {
                 const float favL = 14.0f * scale;
-                const float favR = (20.0f + 14.0f + 6.0f + 80.0f) * scale;
-                if (fx >= favL && fx <= favR && fabsf(fy - (barY + barH / 2.0f)) < 14.0f * scale) {
+                const float favR = (24.0f + 20.0f + 8.0f + 90.0f) * scale;
+                if (fx >= favL && fx <= favR && fabsf(fy - (barY + barH / 2.0f)) < 20.0f * scale) {
                     OnGalleryFavoritesButton();
                     return true;
                 }
             }
             // Close button
-            float closeSize = 14.0f * scale;
+            float closeSize = 20.0f * scale;
             float closeX = m_lastSize.width - 20.0f * scale - closeSize;
             float closeCY = barY + barH / 2.0f;
-            float closeHitR = 16.0f * scale;
+            float closeHitR = 22.0f * scale;
             if (fabsf(fx - (closeX + closeSize / 2.0f)) < closeHitR && fabsf(fy - closeCY) < closeHitR) {
                 Close();
                 return true;
             }
             
             // Slider: click-to-jump or drag start
-            float sliderW = 120.0f * scale;
+            float sliderW = 180.0f * scale;
             float sliderCx = m_lastSize.width / 2.0f;
             float sliderLeft = sliderCx - sliderW / 2.0f;
             float sliderRight = sliderCx + sliderW / 2.0f;
-            float sliderHitH = 14.0f * scale; // Generous vertical hit area
+            float sliderHitH = 20.0f * scale; // Generous vertical hit area
             float barCenterY = barY + barH / 2.0f;
             
             // 1. Check auto button hit (independent of slider bounds check)
@@ -1771,15 +1770,15 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         // Favorites entry hover
         {
             const float favL = 14.0f * scale;
-            const float favR = (20.0f + 14.0f + 6.0f + 80.0f) * scale;
-            bool favHover = (fx >= favL && fx <= favR && fabsf(fy - barCenterY) < 14.0f * scale && fy >= barY);
+            const float favR = (24.0f + 20.0f + 8.0f + 90.0f) * scale;
+            bool favHover = (fx >= favL && fx <= favR && fabsf(fy - barCenterY) < 20.0f * scale && fy >= barY);
             if (favHover != m_favHover) { m_favHover = favHover; changed = true; }
         }
 
         // Close button hover
-        float closeSize = 14.0f * scale;
+        float closeSize = 20.0f * scale;
         float closeX = m_lastSize.width - 20.0f * scale - closeSize;
-        float closeHitR = 16.0f * scale;
+        float closeHitR = 22.0f * scale;
         bool closeHover = (fabsf(fx - (closeX + closeSize / 2.0f)) < closeHitR && fabsf(fy - barCenterY) < closeHitR && fy >= barY);
         if (closeHover != m_gridCloseHover) {
             m_gridCloseHover = closeHover;
@@ -1787,11 +1786,11 @@ bool GalleryOverlay::OnMouseMove(int x, int y) {
         }
         
         // Slider hover
-        float sliderW = 120.0f * scale;
+        float sliderW = 180.0f * scale;
         float sliderCx = m_lastSize.width / 2.0f;
         float sliderLeft = sliderCx - sliderW / 2.0f;
         float sliderRight = sliderCx + sliderW / 2.0f;
-        float sliderHitH = 14.0f * scale;
+        float sliderHitH = 20.0f * scale;
         bool sliderHover = (fx >= sliderLeft - 10.0f * scale && fx <= sliderRight + 10.0f * scale && fabsf(fy - barCenterY) < sliderHitH && fy >= barY);
         if (sliderHover != m_gridSliderHover) {
             m_gridSliderHover = sliderHover;

@@ -203,7 +203,7 @@ private:
   static constexpr float PADDING = 24.0f;
   static constexpr float FILM_LEFT_MARGIN = 40.0f;
   static constexpr float FILM_CELL_SIZE = 140.0f;
-  static constexpr float BOTTOM_BAR_HEIGHT = 32.0f;
+  static constexpr float BOTTOM_BAR_HEIGHT = 48.0f;
 
   float GetFilmCellSize() const;
 

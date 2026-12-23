@@ -332,6 +332,13 @@ std::wstring PluginHost::ResolveEffectiveSrPluginPath(std::wstring* pOutRelative
     return absConfigured;
 }
 
+bool PluginHost::IsSrPluginFilePresent() const {
+    if (m_hSrModule) return true;
+    std::wstring fullPath = ResolveEffectiveSrPluginPath();
+    DWORD attrs = GetFileAttributesW(fullPath.c_str());
+    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
 PluginInstallState PluginHost::GetSrPluginInstallState() const {
     std::lock_guard<std::recursive_mutex> lock(m_srMutex);
     if (m_installCacheValid && !m_cachedResolvedPath.empty()) {

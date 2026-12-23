@@ -87,6 +87,9 @@ public:
 
     // --- Plugin Lifecycle & Version State ---
     PluginInstallState GetSrPluginInstallState() const;
+    // Cheap existence check only: never loads the plugin DLL. Safe for
+    // hot UI paths (context menu) where a native load could crash/delay.
+    bool IsSrPluginFilePresent() const;
     std::string GetInstalledPluginVersion() const;
     std::string GetTargetPluginVersion() const { return QVX_OFFICIAL_SR_PLUGIN_VERSION; }
     static int ComparePluginVersions(std::string_view a, std::string_view b) noexcept;

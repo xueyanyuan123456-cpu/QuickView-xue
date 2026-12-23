@@ -5626,6 +5626,10 @@ void SaveConfig() {
 
     if (shouldSpawnWorker) {
         QuickView::PostThreadPool([]() {
+            // Debounce: coalesce bursts (dragging sliders, toggling) into
+            // one full ini rewrite instead of one per change. Exit path
+            // still flushes synchronously via SaveConfigSync().
+            Sleep(350);
             DrainPendingConfigSaves();
         });
     }
@@ -12019,7 +12023,7 @@ static void ShowContextMenuAtClientPt(HWND hwnd, POINT ptClient) {
         }
     }
 
-    if (IsCompareModeActive()) {
+    if (IsCompareModeActive() && AppContext::GetInstance().CompareCtrl) {
         AppContext::GetInstance().Compare.contextPane = AppContext::GetInstance().CompareCtrl->HitTest(hwnd, ptClient);
         AppContext::GetInstance().Compare.activePane = AppContext::GetInstance().Compare.contextPane;
         AppContext::GetInstance().Compare.selectedPane = AppContext::GetInstance().Compare.contextPane;
@@ -12040,7 +12044,7 @@ static void ShowContextMenuAtClientPt(HWND hwnd, POINT ptClient) {
         targetFmt = GetPaneContext(PaneSlot::Left).metadata.Format;
     }
 
-    if (IsCompareModeActive()) {
+    if (IsCompareModeActive() && AppContext::GetInstance().CompareCtrl) {
         bool contextIsRaw = false;
         bool contextIsFullDecode = false;
         if (AppContext::GetInstance().CompareCtrl->GetPaneRawState(AppContext::GetInstance().Compare.contextPane, contextIsRaw, contextIsFullDecode) && contextIsRaw) {

@@ -63,8 +63,6 @@ void ShowContextMenu(HWND hwnd, POINT pt, bool hasImage, bool needsExtensionFix,
     if (g_config.MenuShowCopyFile) items.push_back(MI::Normal(IDM_COPY_FILE, AppStrings::g.Context_CopyFile, GeekIcons::Copy, getHK(HotkeyAction::CopyFileItem)).Enabled(hasImage));
     if (g_config.MenuShowCopyPath) items.push_back(MI::Normal(IDM_COPY_PATH, AppStrings::g.Context_CopyPath, GeekIcons::Link, getHK(HotkeyAction::CopyPath)).Enabled(hasImage));
     if (g_config.MenuShowCrop) items.push_back(MI::Normal(IDM_ENTER_CROP_MODE, AppStrings::g.Context_Crop, GeekIcons::Crop, getHK(HotkeyAction::EnterCropMode)).Enabled(hasImage));
-    if (g_config.MenuShowSuperResolution) items.push_back(MI::Normal(IDM_SUPER_RESOLUTION, AppStrings::g.Context_SuperResolution, GeekIcons::SuperResolution, getHK(HotkeyAction::SuperResolution)).Enabled(hasImage && isSrAvailable));
-    if (g_config.MenuShowAiAction) items.push_back(MI::Normal(IDM_AI_ACTION, AppStrings::g.Context_AiAction, GeekIcons::AiAction, getHK(HotkeyAction::AiAction)).Enabled(hasImage));
     if (g_config.MenuShowSaveAs) items.push_back(MI::Normal(IDM_SAVE_AS, AppStrings::g.Dialog_ButtonSaveAs, GeekIcons::Save, getHK(HotkeyAction::SaveAs)));
     if (g_config.MenuShowShowInExplorer) items.push_back(MI::Normal(IDM_SHOW_IN_EXPLORER, AppStrings::g.Context_ShowInExplorer, GeekIcons::Explorer, getHK(HotkeyAction::ShowInExplorer)));
     if (g_config.MenuShowOpenFolder) items.push_back(MI::Normal(IDM_OPEN_FOLDER, AppStrings::g.Context_OpenFolder, GeekIcons::Folder));

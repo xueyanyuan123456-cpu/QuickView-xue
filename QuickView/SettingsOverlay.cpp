@@ -3354,8 +3354,6 @@ void SettingsOverlay::BuildControlTab(SettingsTab& tabControl) {
             AddSimpleToggle(tabControl, QvTr(L"Show: CopyFile", L"\u663e\u793a\uff1a\u590d\u5236\u6587\u4ef6", L"\u986f\u793a\uff1a\u590d\u5236\u6587\u4ef6"), &g_config.MenuShowCopyFile);
             AddSimpleToggle(tabControl, QvTr(L"Show: CopyPath", L"\u663e\u793a\uff1a\u590d\u5236\u8def\u5f84", L"\u986f\u793a\uff1a\u590d\u5236\u8def\u5f84"), &g_config.MenuShowCopyPath);
             AddSimpleToggle(tabControl, QvTr(L"Show: Crop", L"\u663e\u793a\uff1a\u88c1\u526a", L"\u986f\u793a\uff1a\u88c1\u526a"), &g_config.MenuShowCrop);
-            AddSimpleToggle(tabControl, QvTr(L"Show: SuperResolution", L"\u663e\u793a\uff1aAI \u8d85\u5206\u8fa8\u7387", L"\u986f\u793a\uff1aAI \u8d85\u5206\u8fa8\u7387"), &g_config.MenuShowSuperResolution);
-            AddSimpleToggle(tabControl, QvTr(L"Show: AiAction", L"\u663e\u793a\uff1aAI \u52a8\u4f5c", L"\u986f\u793a\uff1aAI \u52a8\u4f5c"), &g_config.MenuShowAiAction);
             AddSimpleToggle(tabControl, QvTr(L"Show: SaveAs", L"\u663e\u793a\uff1a\u53e6\u5b58\u4e3a", L"\u986f\u793a\uff1a\u53e6\u5b58\u4e3a"), &g_config.MenuShowSaveAs);
             AddSimpleToggle(tabControl, QvTr(L"Show: ShowInExplorer", L"\u663e\u793a\uff1a\u5728\u8d44\u6e90\u7ba1\u7406\u5668\u4e2d\u663e\u793a", L"\u986f\u793a\uff1a\u5728\u8d44\u6e90\u7ba1\u7406\u5668\u4e2d\u663e\u793a"), &g_config.MenuShowShowInExplorer);
             AddSimpleToggle(tabControl, QvTr(L"Show: OpenFolder", L"\u663e\u793a\uff1a\u6253\u5f00\u6587\u4ef6\u5939", L"\u986f\u793a\uff1a\u6253\u5f00\u6587\u4ef6\u5939"), &g_config.MenuShowOpenFolder);
@@ -5690,18 +5688,9 @@ void SettingsOverlay::BuildMenu() {
     BuildImageTab(tabImage);
     m_tabs.push_back(std::move(tabImage));
 
-    // --- 6. Plugins ---
-    SettingsTab tabPlugins;
-    m_pluginsTabIdx = static_cast<int>(m_tabs.size());
-    BuildPluginsTab(tabPlugins);
-    m_tabs.push_back(std::move(tabPlugins));
-
-    // --- 7. AI Actions ---
-    SettingsTab tabAiActions;
-    m_aiTabIdx = static_cast<int>(m_tabs.size());
-    BuildAiActionsTab(tabAiActions, this);
-    tabAiActions.isNew = true;
-    m_tabs.push_back(std::move(tabAiActions));
+    // [Fork] Plugins and AI Actions tabs removed entirely.
+    m_pluginsTabIdx = -1;
+    m_aiTabIdx = -1;
 
     // --- 8. File Associations ---
     // [Fork] File Association tab removed (feature permanently disabled).

@@ -648,23 +648,6 @@ const wchar_t *GetTooltipText(const ToolbarButton &btn) {
   }
 }
 
-void Toolbar::RenderFavFloat(ID2D1RenderTarget *pRT) {
-  const auto& tp = QuickView::UI::Theme::GetThemePalette();
-  if (g_config.ShowFavFloatButton) {
-    D2D1_SIZE_F rtSize = pRT->GetSize();
-    float sz = g_config.FavFloatSize;
-    float cx = g_config.FavFloatX >= 0 ? g_config.FavFloatX : rtSize.width - sz * 0.5f - 24.0f;
-    float cy = g_config.FavFloatY >= 0 ? g_config.FavFloatY : rtSize.height - sz * 0.5f - 24.0f;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
-    pRT->CreateSolidColorBrush(tp.accentFill, &brush);
-    pRT->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), sz*0.5f, sz*0.5f), brush.Get());
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> iconBrush;
-    pRT->CreateSolidColorBrush(tp.onAccentText, &iconBrush);
-    float isz = sz * 0.5f;
-    GeekIconRenderer::DrawVectorIcon(pRT, *Icons::Star, D2D1::RectF(cx-isz*0.5f, cy-isz*0.5f, cx+isz*0.5f, cy+isz*0.5f), iconBrush.Get());
-  }
-}
-
 void Toolbar::Render(ID2D1RenderTarget *pRT) {
   if (m_opacity <= 0.0f)
     return;

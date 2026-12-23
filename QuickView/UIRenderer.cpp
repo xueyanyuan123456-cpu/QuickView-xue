@@ -905,7 +905,16 @@ void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
         g_toolbar.SetGeekGlassData(m_bgCommandList.Get(), m_compEngine ? m_compEngine->GetScreenTransform() : D2D1::Matrix3x2F::Identity());
         g_toolbar.Render(dc);
     }
-    if (!isAnyOverlayActive) g_toolbar.RenderFavFloat(dc);
+    if (!isAnyOverlayActive && g_config.ShowFavFloatButton) {
+        float sz = std::clamp(g_config.FavFloatSize, 32.0f, 160.0f);
+        float cx = g_config.FavFloatX >= 0 ? std::clamp(g_config.FavFloatX, sz*0.5f, (float)m_width - sz*0.5f) : (float)m_width - sz*0.5f - 28.0f;
+        float cy = g_config.FavFloatY >= 0 ? std::clamp(g_config.FavFloatY, sz*0.5f, (float)m_height - sz*0.5f) : (float)m_height - sz*0.5f - 28.0f;
+        D2D1_COLOR_F ac = themePal.accentFill; ac.a = 1.0f;
+        ComPtr<ID2D1SolidColorBrush> fb; dc->CreateSolidColorBrush(ac, &fb);
+        dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), sz*0.5f, sz*0.5f), fb.Get());
+        float isz = sz * 0.52f;
+        QuickView::UI::GeekIconRenderer::DrawVectorIcon(dc, GeekIcons::StarVector, D2D1::RectF(cx-isz*0.5f, cy-isz*0.5f, cx+isz*0.5f, cy+isz*0.5f), whiteBrush.Get());
+    }
 
     // ExportPanel (Save As Panel - Rendered on top of overlay mask and toolbar)
     if (QuickView::ExportPanel::GetInstance().IsVisible()) {

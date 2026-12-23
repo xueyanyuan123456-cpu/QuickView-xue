@@ -609,7 +609,7 @@ RatingStore g_ratingStore;
 GalleryOverlay g_gallery;  // Non-static for extern access from UIRenderer
 Toolbar g_toolbar;
 static bool g_favFloatDragging = false;
-static bool FavFloatHit(HWND hwnd, POINT pt) { if (!g_config.ShowFavFloatButton) return false; RECT rc; GetClientRect(hwnd,&rc); float sz=g_config.FavFloatSize; float cx=g_config.FavFloatX>=0?g_config.FavFloatX:(float)rc.right-sz*0.5f-24.0f; float cy=g_config.FavFloatY>=0?g_config.FavFloatY:(float)rc.bottom-sz*0.5f-24.0f; float dx=pt.x-cx, dy=pt.y-cy; return dx*dx+dy*dy <= sz*sz*0.25f; }  // Non-static for extern access from UIRenderer
+static bool FavFloatHit(HWND hwnd, POINT pt) { if (!g_config.ShowFavFloatButton) return false; RECT rc; GetClientRect(hwnd,&rc); float sz=std::clamp(g_config.FavFloatSize,32.0f,160.0f); float cx=g_config.FavFloatX>=0?std::clamp(g_config.FavFloatX,sz*0.5f,(float)rc.right-sz*0.5f):(float)rc.right-sz*0.5f-28.0f; float cy=g_config.FavFloatY>=0?std::clamp(g_config.FavFloatY,sz*0.5f,(float)rc.bottom-sz*0.5f):(float)rc.bottom-sz*0.5f-28.0f; float dx=pt.x-cx, dy=pt.y-cy; return dx*dx+dy*dy <= sz*sz*0.25f; }  // Non-static for extern access from UIRenderer
 SettingsOverlay g_settingsOverlay;  // Non-static for extern access from UIRenderer
 HelpOverlay g_helpOverlay; // Non-static for extern access
 float g_uiScale = 1.0f;
@@ -5977,7 +5977,7 @@ void LoadConfig() {
         { L"Controls", L"ToolbarScale",               &AppConfig::ToolbarScale,               L"1.0",   1.0f,  0.0f },
         { L"Controls", L"FavFloatX",                  &AppConfig::FavFloatX,                  L"-1.0",  1.0f,  0.0f },
         { L"Controls", L"FavFloatY",                  &AppConfig::FavFloatY,                  L"-1.0",  1.0f,  0.0f },
-        { L"Controls", L"FavFloatSize",               &AppConfig::FavFloatSize,               L"56.0",  1.0f,  0.0f },
+        { L"Controls", L"FavFloatSize",               &AppConfig::FavFloatSize,               L"64.0",  1.0f,  0.0f },
         { L"View",     L"NavigatorOffsetY",           &AppConfig::NavigatorOffsetY,           L"44.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelX",                 &AppConfig::InfoPanelX,                 L"16.0",  1.0f,  0.0f },
         { L"View",     L"InfoPanelY",                 &AppConfig::InfoPanelY,                 L"32.0",  1.0f,  0.0f },
@@ -16674,7 +16674,7 @@ SKIP_EDGE_NAV:;
     }
 
     case WM_MOUSEWHEEL: {
-        if (g_favFloatDragging) { int d = GET_WHEEL_DELTA_WPARAM(wParam); g_config.FavFloatSize = std::clamp(g_config.FavFloatSize + (d>0?6.0f:-6.0f), 28.0f, 160.0f); RequestRepaint(PaintLayer::Static); return 0; }
+        if (g_favFloatDragging) { int d = GET_WHEEL_DELTA_WPARAM(wParam); g_config.FavFloatSize = std::clamp(g_config.FavFloatSize + (d>0?6.0f:-6.0f), 32.0f, 160.0f); RequestRepaint(PaintLayer::Static); return 0; }
         EnsureBootHydrated(hwnd);
         if (QuickView::PrintPreviewUI::GetInstance().IsVisible()) {
             return 0;

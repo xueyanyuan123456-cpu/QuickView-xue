@@ -5153,7 +5153,7 @@ static bool ShouldAutoFullscreenForDimensions(HWND hwnd, UINT imgW, UINT imgH) {
 static ImageID g_lastAutoFullscreenImageId = ~(0ULL);
 
 static void ApplyAutoFullscreenPolicy(HWND hwnd, ImageID imageId, const CImageLoader::ImageMetadata& meta) {
-    if (g_config.OpenFullScreenMode <= 0 || imageId == g_lastAutoFullscreenImageId) return;
+    if ((g_config.OpenFullScreenMode <= 0 && g_config.OpenWindowMaxMode <= 0) || imageId == g_lastAutoFullscreenImageId) return;
 
     UINT imgW = meta.Width;
     UINT imgH = meta.Height;
@@ -5164,7 +5164,16 @@ static void ApplyAutoFullscreenPolicy(HWND hwnd, ImageID imageId, const CImageLo
     }
 
     const bool shouldFullscreen = ShouldAutoFullscreenForDimensions(hwnd, imgW, imgH);
-    if (shouldFullscreen && !g_isFullScreen) {
+    if (g_config.OpenWindowMaxMode > 0) {
+        bool shouldMax = g_config.OpenWindowMaxMode == 2;
+        if (!shouldMax && imgW > 0 && imgH > 0) {
+            HMONITOR hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi{}; mi.cbSize = sizeof(mi);
+            if (GetMonitorInfoW(hMon, &mi)) shouldMax = imgW > (UINT)(mi.rcMonitor.right-mi.rcMonitor.left) || imgH > (UINT)(mi.rcMonitor.bottom-mi.rcMonitor.top);
+        }
+        if (shouldMax && !IsZoomed(hwnd)) ShowWindow(hwnd, SW_MAXIMIZE);
+        else if (!shouldMax && IsZoomed(hwnd) && g_config.OpenWindowMaxMode == 1) ShowWindow(hwnd, SW_RESTORE);
+    } else if (shouldFullscreen && !g_isFullScreen) {
         SetFullscreenMode(hwnd, true);
     } else if (!shouldFullscreen && g_isFullScreen && g_config.OpenFullScreenMode == 1) {
         SetFullscreenMode(hwnd, false);
@@ -5383,6 +5392,7 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddFloat(L"CanvasCustomB", cfg.CanvasCustomB);
     sec.AddBool(L"CanvasShowGrid", cfg.CanvasShowGrid);
     sec.AddBool(L"AlwaysOnTop", cfg.AlwaysOnTop);
+    sec.AddInt(L"OpenWindowMaxMode", cfg.OpenWindowMaxMode);
     sec.AddInt(L"OpenFullScreenMode", cfg.OpenFullScreenMode);
     sec.AddInt(L"FullScreenZoomMode", cfg.FullScreenZoomMode);
     sec.AddBool(L"LockWindowSize", cfg.LockWindowSize);
@@ -5876,6 +5886,7 @@ void LoadConfig() {
         { L"View",     L"MenuBackdropStyle",            &AppConfig::MenuBackdropStyle,            0,    1,    0,    false },
         { L"View",     L"CanvasColor",                  &AppConfig::CanvasColor,                  2,    1,    0,    false },
         { L"View",     L"CanvasEffectStyle",            &AppConfig::CanvasEffectStyle,            0,    1,    0,    false },
+        { L"View",     L"OpenWindowMaxMode",            &AppConfig::OpenWindowMaxMode,            0,    1,    0,    false },
         { L"View",     L"OpenFullScreenMode",           &AppConfig::OpenFullScreenMode,           0,    1,    0,    false },
         { L"View",     L"FullScreenZoomMode",           &AppConfig::FullScreenZoomMode,           0,    1,    0,    false },
         { L"View",     L"ShowBorderIndicator",          &AppConfig::ShowBorderIndicator,          1,    1,    0,    false },

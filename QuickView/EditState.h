@@ -1159,6 +1159,7 @@ struct AppConfig {
     float CanvasCustomB = 0.2f;
     bool CanvasShowGrid = false; // Overlay grid
     bool AlwaysOnTop = false;
+    int OpenWindowMaxMode = 0;         // 0=Off, 1=Large Only, 2=All
     int OpenFullScreenMode = 0;         // 0=Off, 1=Large Only, 2=All
     bool LockWindowSize = false;
     bool ShowOSD = true;

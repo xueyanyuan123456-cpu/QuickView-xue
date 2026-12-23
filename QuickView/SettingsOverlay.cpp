@@ -2941,7 +2941,8 @@ void SettingsOverlay::BuildVisualsTab(SettingsTab& tabVisuals) {
     tabVisuals.items.push_back(std::move(itemShowNavigator));
 
     // Open FullScreen Mode & FullScreen Zoom Mode (Moved to Window Category Bottom)
-    tabVisuals.items.push_back({ AppStrings::g.Settings_Label_OpenFullScreenMode, OptionType::Segment, nullptr, nullptr, &g_config.OpenFullScreenMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_Off, AppStrings::g.Settings_Option_LargeOnly, AppStrings::g.Settings_Option_All} });
+    { SettingsItem it{QvTr(L"Open Window Maximized", L"\u6253\u5f00\u65f6\u7a97\u53e3\u5168\u5c4f", L"\u958b\u555f\u6642\u8996\u7a97\u5168\u87a2\u5e55"), OptionType::Segment, nullptr, nullptr, &g_config.OpenWindowMaxMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_Off, AppStrings::g.Settings_Option_LargeOnly, AppStrings::g.Settings_Option_All}}; it.isDisabled = g_config.OpenFullScreenMode > 0; it.onChange=[](SettingsOverlay* o, SettingsItem*){ SaveConfig(); o->m_pendingRebuild=true; }; tabVisuals.items.push_back(std::move(it)); }
+    { SettingsItem it{ AppStrings::g.Settings_Label_OpenFullScreenMode, OptionType::Segment, nullptr, nullptr, &g_config.OpenFullScreenMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_Off, AppStrings::g.Settings_Option_LargeOnly, AppStrings::g.Settings_Option_All} }; it.isDisabled = g_config.OpenWindowMaxMode > 0; it.onChange=[](SettingsOverlay* o, SettingsItem*){ SaveConfig(); o->m_pendingRebuild=true; }; tabVisuals.items.push_back(std::move(it)); }
     
     SettingsItem itemFsZoom = { AppStrings::g.Settings_Label_FullScreenZoomMode, OptionType::Segment, nullptr, nullptr, &g_config.FullScreenZoomMode, nullptr, 0, 0, {AppStrings::g.Settings_Option_FitScreen, AppStrings::g.Settings_Option_Auto} };
     itemFsZoom.tooltipText = AppStrings::g.Settings_Tooltip_ZoomAuto;

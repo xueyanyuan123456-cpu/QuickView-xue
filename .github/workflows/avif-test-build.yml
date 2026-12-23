@@ -12,7 +12,7 @@ jobs:
     runs-on: windows-2025-vs2026
     timeout-minutes: 350
     env:
-      QV_INSTANCE: xue3
+      QV_INSTANCE: xue4
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-archives
     steps:
       - uses: actions/checkout@v4
@@ -42,5 +42,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: QuickView-x64-${{ env.QV_INSTANCE }}
-          path: out/build/Release-LTO/QuickView.exe
+          path: |
+            out/build/Release-LTO/QuickView.exe
+            out/build/Release-LTO/plugins/**
           if-no-files-found: error

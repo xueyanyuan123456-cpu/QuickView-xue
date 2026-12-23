@@ -1426,7 +1426,7 @@ namespace {
         }
     }
 
-    void BuildAiActionsTab(SettingsTab& tabAi, SettingsOverlay* overlay) {
+    [[maybe_unused]] void BuildAiActionsTab(SettingsTab& tabAi, SettingsOverlay* overlay) {
         tabAi.name = AppStrings::g.Settings_Tab_Ai ? AppStrings::g.Settings_Tab_Ai : L"AI Actions";
         tabAi.icon = Icons::AiAction;
 

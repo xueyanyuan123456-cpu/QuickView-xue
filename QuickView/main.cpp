@@ -1631,6 +1631,7 @@ FireAndForget UpdateCompareLeftHistogramAsync(HWND hwnd, std::wstring path);
 void RefreshImageDisplay(HWND hwnd);
 void ReloadCurrentImage(HWND hwnd);
 void Navigate(HWND hwnd, int direction);
+static DWORD g_slideStartTick = 0; static int g_slideDir = 0;
 void NavigateEdge(HWND hwnd, bool toLast);
 void RebuildInfoGrid(); // Fwd decl
 void ProcessEngineEvents(HWND hwnd);
@@ -8244,6 +8245,7 @@ void SyncDCompState([[maybe_unused]] HWND hwnd, float winW, float winH, [[maybe_
 
             float displayZoom = targetZoom;
             float displayPanX = GetPaneContext(PaneSlot::Primary).view.PanX;
+            if (g_config.NavSlideAnim && g_slideStartTick) { float t = (float)(GetTickCount() - g_slideStartTick) / 280.0f; if (t >= 1.0f) { g_slideStartTick = 0; } else { float e = 1.0f - powf(1.0f - t, 3.0f); displayPanX += (float)g_slideDir * winW * 0.45f * (1.0f - e); } }
             float displayPanY = GetPaneContext(PaneSlot::Primary).view.PanY;
             
             const ImageID currentImageId = g_currentImageId.load(std::memory_order_acquire);
@@ -13212,6 +13214,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_TIMER: {
+        if (wParam == 997) { if (!g_slideStartTick || GetTickCount() - g_slideStartTick >= 300) KillTimer(hwnd, 997); RequestRepaint(PaintLayer::Image); return 0; }
         if (wParam == IDT_SLIDESHOW) {
             if (g_slideshowState.IsActive && g_slideshowState.IsPlaying) {
                 if (CheckUnsavedChanges(hwnd, QuickView::PendingAction::NavigateNext)) {
@@ -19329,7 +19332,6 @@ void NavigateEdge(HWND hwnd, bool toLast) {
             QuickView::BrowseDirection browseDir = toLast
                 ? QuickView::BrowseDirection::FORWARD
                 : QuickView::BrowseDirection::BACKWARD;
-            if (g_config.NavSlideAnim) GetPaneContext(PaneSlot::Primary).view.PanX = toLast ? 80.0f : -80.0f;
             LoadImageAsync(hwnd, path, true, browseDir);
             MarkCompareDirty();
         }
@@ -19345,6 +19347,7 @@ void NavigateEdge(HWND hwnd, bool toLast) {
 }
 
 void Navigate(HWND hwnd, int direction) {
+    if (g_config.NavSlideAnim) { g_slideDir = direction; g_slideStartTick = GetTickCount(); SetTimer(hwnd, 997, 8, nullptr); }
     if (g_cropState.IsActive) return; // Natively block any interface-triggered navigation in crop mode
     if (GetPaneContext(PaneSlot::Primary).navigator.Count() <= 0) return;
     QuickView::PendingAction pending = (direction > 0) ? QuickView::PendingAction::NavigateNext : QuickView::PendingAction::NavigatePrev;

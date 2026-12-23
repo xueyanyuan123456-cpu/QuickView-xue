@@ -15015,6 +15015,7 @@ SKIP_EDGE_NAV:;
 
         
     case WM_LBUTTONDBLCLK: {
+        { POINT ptFav={ (short)LOWORD(lParam),(short)HIWORD(lParam) }; if (FavFloatHit(hwnd,ptFav)) return 0; }
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
         if (IsMouseOverUI(hwnd, pt.x, pt.y)) {
             return 0; // Completely block double-click on ANY UI layer, overlay, floating bar, control or hotspot
@@ -15481,7 +15482,7 @@ SKIP_EDGE_NAV:;
     case WM_LBUTTONDOWN: {
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
         if (g_favFloatDragging) { g_favFloatDragging = false; g_config.FavFloatX = (float)pt.x; g_config.FavFloatY = (float)pt.y; ReleaseCapture(); SaveConfig(); RequestRepaint(PaintLayer::Static); return 0; }
-        if (FavFloatHit(hwnd, pt)) { const std::wstring fp = GetPaneContext(PaneSlot::Primary).path; if (!fp.empty() && fp.find(L'|') == std::wstring::npos) { int r = QuickView::Favorites::Toggle(fp); g_favAnimate = true; g_osd.Show(hwnd, r==1?QvTr(L"Added to favorites",L"\u5df2\u52a0\u5165\u6536\u85cf\u5939",L"\u5df2\u52a0\u5165\u6536\u85cf\u593e"):QvTr(L"Removed from favorites",L"\u5df2\u53d6\u6d88\u6536\u85cf",L"\u5df2\u53d6\u6d88\u6536\u85cf"), false); RefreshFavoritesListIfActive(hwnd); } RequestRepaint(PaintLayer::Static); return 0; }
+        if (FavFloatHit(hwnd, pt)) { static DWORD lastFavTick=0; DWORD nowTick=GetTickCount(); if (nowTick-lastFavTick<350) return 0; lastFavTick=nowTick; const std::wstring fp = GetPaneContext(PaneSlot::Primary).path; if (!fp.empty() && fp.find(L'|') == std::wstring::npos) { int r = QuickView::Favorites::Toggle(fp); g_favAnimate = true; g_osd.Show(hwnd, r==1?QvTr(L"Added to favorites",L"\u5df2\u52a0\u5165\u6536\u85cf\u5939",L"\u5df2\u52a0\u5165\u6536\u85cf\u593e"):QvTr(L"Removed from favorites",L"\u5df2\u53d6\u6d88\u6536\u85cf",L"\u5df2\u53d6\u6d88\u6536\u85cf"), false); RefreshFavoritesListIfActive(hwnd); } RequestRepaint(PaintLayer::Static); return 0; }
 
         if (QuickView::UI::AiActionOverlay::Instance().IsVisible()) {
             if (QuickView::UI::AiActionOverlay::Instance().OnLButtonDown((float)pt.x, (float)pt.y)) return 0;

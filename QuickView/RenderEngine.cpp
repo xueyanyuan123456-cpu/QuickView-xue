@@ -3265,14 +3265,14 @@ HRESULT CRenderEngine::GenerateSuperResolutionTexture(
     if (targetScale >= 3.5f) mult = 4; else if (targetScale >= 2.5f) mult = 3;
     uint32_t tw = (uint32_t)frame.width * mult, th = (uint32_t)frame.height * mult;
     std::vector<uint8_t> inPx((size_t)frame.width * frame.height * 4);
-    for (uint32_t y = 0; y < frame.height; ++y) {
+    for (int y = 0; y < frame.height; ++y) {
       const uint8_t* src = frame.pixels + (size_t)y * frame.stride;
       uint8_t* dst = inPx.data() + (size_t)y * frame.width * 4;
       memcpy(dst, src, (size_t)frame.width * 4);
       if (frame.format == QuickView::PixelFormat::RGBA8888)
-        for (uint32_t x = 0; x < frame.width; ++x) std::swap(dst[x*4], dst[x*4+2]);
+        for (int x = 0; x < frame.width; ++x) std::swap(dst[x*4], dst[x*4+2]);
       if (frame.format == QuickView::PixelFormat::BGRX8888)
-        for (uint32_t x = 0; x < frame.width; ++x) dst[x*4+3] = 255;
+        for (int x = 0; x < frame.width; ++x) dst[x*4+3] = 255;
     }
     std::vector<uint8_t> outPx((size_t)tw * th * 4);
     auto cancelWrapper = [](void* ctx) -> bool {

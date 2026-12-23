@@ -621,6 +621,51 @@ void PluginHost::SyncDynamicParamsToContext() {
     }
 }
 
+
+std::vector<SrModelEntry> PluginHost::GetBundledSrModels() const {
+    // Static catalog mirroring the bundled plugin; installed state from
+    // model files on disk only. Never loads the plugin DLL.
+    struct Cat { const char* id; const char* name; float scale; };
+    static const Cat kCat[] = {
+        {"realesr-animevideov3-auto", "RealESR-AnimeVideoV3 Auto", 4.0f},
+        {"realesr-animevideov3-x2", "RealESR-AnimeVideoV3 x2", 2.0f},
+        {"realesr-animevideov3-x3", "RealESR-AnimeVideoV3 x3", 3.0f},
+        {"realesr-animevideov3-x4", "RealESR-AnimeVideoV3 x4", 4.0f},
+        {"realesrgan-x4plus-anime", "RealESRGAN x4plus Anime", 4.0f},
+        {"realesr-general-x4v3", "RealESR-General x4v3", 4.0f},
+        {"realesrgan-x4plus", "RealESRGAN x4plus", 4.0f},
+    };
+    const std::wstring exeDir = GetExecutableDirectory();
+    const std::wstring dirs[] = {
+        exeDir + L"\\plugins\\sr\\sr_ncnn_vulkan\\models",
+        GetWritableModelsDirectory(),
+        exeDir + L"\\plugins\\models",
+    };
+    auto hasPair = [&](const std::wstring& stem) {
+        for (const auto& d : dirs) {
+            if (d.empty()) continue;
+            DWORD b = GetFileAttributesW((d + L"\\" + stem + L".bin").c_str());
+            DWORD p = GetFileAttributesW((d + L"\\" + stem + L".param").c_str());
+            if (b != INVALID_FILE_ATTRIBUTES && p != INVALID_FILE_ATTRIBUTES) return true;
+        }
+        return false;
+    };
+    std::vector<SrModelEntry> result;
+    for (const auto& c : kCat) {
+        SrModelEntry e;
+        e.modelId = c.id; e.displayName = c.name; e.scale = c.scale;
+        if (e.modelId == "realesr-animevideov3-auto") {
+            e.isInstalled = hasPair(L"realesr-animevideov3-x2") &&
+                            hasPair(L"realesr-animevideov3-x3") &&
+                            hasPair(L"realesr-animevideov3-x4");
+        } else {
+            e.isInstalled = hasPair(std::wstring(c.id, c.id + strlen(c.id)));
+        }
+        result.push_back(std::move(e));
+    }
+    return result;
+}
+
 std::vector<SrModelEntry> PluginHost::GetCurrentSrModels() const {
     std::lock_guard<std::recursive_mutex> lock(m_srMutex);
     if (m_modelsCacheValid) {

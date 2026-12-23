@@ -151,6 +151,8 @@ public:
     // --- Dynamic Model Catalog API ---
     // Returns all supported models declared by the active SR plugin
     std::vector<SrModelEntry> GetCurrentSrModels() const;
+    // File-scan only model list; never loads the plugin DLL (Settings-safe).
+    std::vector<SrModelEntry> GetBundledSrModels() const;
     float GetCurrentSrModelScale() const;
     std::wstring GetModelDisplayName(const std::string& modelId) const;
 

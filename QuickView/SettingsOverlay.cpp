@@ -3930,7 +3930,7 @@ void SettingsOverlay::BuildPluginsTab(SettingsTab& tabPlugins) {
             // Do not probe models/params/candidates here: those load the
             // plugin DLL and run qvx_init, which can crash the process
             // just from opening Settings. Loading happens on SR use.
-            s_models.clear();
+            s_models = pluginHost.GetBundledSrModels();
             s_dynParams.clear();
             s_engineCandidates.clear();
         } else {

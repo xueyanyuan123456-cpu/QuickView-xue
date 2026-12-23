@@ -203,6 +203,7 @@ struct NcnnVulkanContextImpl {
     float currentDenoise = 0.0f;
     float currentTileSize = 0.0f; // 0 = Auto (VRAM aware)
     int gpuIndex = -1;
+    bool forceCpu = false; // set after Vulkan returned black output
 
     NcnnVulkanContextImpl() {
         std::lock_guard<std::mutex> lock(g_ncnnGlobalMutex);
@@ -230,7 +231,7 @@ struct NcnnVulkanContextImpl {
         entry->net.opt.lightmode = true;
         entry->net.opt.num_threads = 4;
 
-        if (gpuIndex >= 0) {
+        if (gpuIndex >= 0 && !forceCpu) {
             entry->net.opt.use_vulkan_compute = true;
             entry->net.opt.use_fp16_packed = true;
             entry->net.opt.use_fp16_storage = true;
@@ -899,6 +900,24 @@ static int32_t NcnnVulkan_UpscaleGpu(
             }
         }
 
+        // Black-output guard: Vulkan inference can silently return zeros
+        // on some drivers. Fail instead of showing a black image, and
+        // force opaque alpha for non-transparent sources.
+        {
+            size_t nonZero = 0; const size_t total = static_cast<size_t>(outW) * outH;
+            for (size_t i = 0; i < total; i += 97) {
+                if (impl->outBgra[i * 4] || impl->outBgra[i * 4 + 1] || impl->outBgra[i * 4 + 2]) ++nonZero;
+                if (!hasTransparentAlpha) impl->outBgra[i * 4 + 3] = 255;
+            }
+            if (nonZero == 0) {
+                // Next attempt runs on CPU instead of Vulkan.
+                impl->forceCpu = true;
+                impl->netCache.clear();
+                return QVX_E_FAIL;
+            }
+            if (!hasTransparentAlpha)
+                for (size_t i = 0; i < total; ++i) impl->outBgra[i * 4 + 3] = 255;
+        }
         impl->d3d11Context->UpdateSubresource(out_tex, 0, nullptr, impl->outBgra.data(), outW * 4, 0);
 
         auto endTime = std::chrono::high_resolution_clock::now();

@@ -3900,9 +3900,12 @@ void SettingsOverlay::BuildPluginsTab(SettingsTab& tabPlugins) {
         s_cachedInstallState = pluginHost.GetSrPluginInstallState();
         s_cachedCurVer = pluginHost.GetInstalledPluginVersion();
         if (s_cachedInstallState != QuickView::PluginInstallState::NotInstalled) {
-            s_models = pluginHost.GetCurrentSrModels();
-            s_dynParams = pluginHost.GetCurrentSrParams();
-            s_engineCandidates = pluginHost.ScanPluginsDirectory();
+            // Do not probe models/params/candidates here: those load the
+            // plugin DLL and run qvx_init, which can crash the process
+            // just from opening Settings. Loading happens on SR use.
+            s_models.clear();
+            s_dynParams.clear();
+            s_engineCandidates.clear();
         } else {
             s_models.clear();
             s_dynParams.clear();

@@ -371,34 +371,46 @@ PluginInstallState PluginHost::GetSrPluginInstallState() const {
         return PluginInstallState::NotInstalled;
     }
 
-    HMODULE hMod = LoadLibraryExW(fullPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-    if (!hMod) {
-        hMod = LoadLibraryW(fullPath.c_str());
+    // Never LoadLibrary the plugin just to probe install state: qvx_init
+    // in the ncnn/Vulkan plugin can crash the whole process (observed
+    // 0xc0000005 inside sr_ncnn_vulkan.qvx), which made right-click and
+    // Settings crash. Read id/version from manifest.json beside the .qvx.
+    std::string installedVer;
+    std::string pluginId;
+    {
+        std::wstring manifestPath = fullPath;
+        size_t slash = manifestPath.find_last_of(L"\\/");
+        manifestPath = (slash == std::wstring::npos) ? L"manifest.json"
+                                                     : manifestPath.substr(0, slash + 1) + L"manifest.json";
+        HANDLE hFile = CreateFileW(manifestPath.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (hFile != INVALID_HANDLE_VALUE) {
+            char buf[8192] = {};
+            DWORD read = 0;
+            if (ReadFile(hFile, buf, sizeof(buf) - 1, &read, nullptr) && read > 0) {
+                std::string json(buf, read);
+                auto jsonStr = [&json](const char* key) -> std::string {
+                    std::string pat = std::string("\"") + key + "\"";
+                    size_t k = json.find(pat);
+                    if (k == std::string::npos) return {};
+                    size_t colon = json.find(':', k + pat.size());
+                    if (colon == std::string::npos) return {};
+                    size_t q1 = json.find('"', colon);
+                    if (q1 == std::string::npos) return {};
+                    size_t q2 = json.find('"', q1 + 1);
+                    if (q2 == std::string::npos) return {};
+                    return json.substr(q1 + 1, q2 - q1 - 1);
+                };
+                pluginId = jsonStr("id");
+                installedVer = jsonStr("version");
+            }
+            CloseHandle(hFile);
+        }
     }
-    if (!hMod) return PluginInstallState::NotInstalled;
-
-    auto pfnInit = reinterpret_cast<QVX_InitFn>(GetProcAddress(hMod, "qvx_init"));
-    auto pfnShutdown = reinterpret_cast<QVX_ShutdownFn>(GetProcAddress(hMod, "qvx_shutdown"));
-    if (!pfnInit) {
-        FreeLibrary(hMod);
-        return PluginInstallState::NotInstalled;
-    }
-
-    const QVX_PluginHeader* header = nullptr;
-    if (!pfnInit(&header) || !header || header->abi_version != QVX_ABI_VERSION) {
-        if (pfnShutdown) pfnShutdown();
-        FreeLibrary(hMod);
-        return PluginInstallState::NotInstalled;
-    }
-
-    std::string installedVer = (header->version_str) ? header->version_str : "";
-    std::string pluginId = (header->plugin_id) ? header->plugin_id : "";
-    if (pfnShutdown) pfnShutdown();
-    FreeLibrary(hMod);
 
     m_cachedResolvedPath = fullPath;
     m_cachedInstalledVersion = installedVer;
-    m_cachedInstallState = (pluginId == "com.quickview.sr.ncnn_vulkan" &&
+    m_cachedInstallState = (pluginId == "com.quickview.sr.ncnn_vulkan" && !installedVer.empty() &&
                             ComparePluginVersions(QVX_OFFICIAL_SR_PLUGIN_VERSION, installedVer) > 0)
         ? PluginInstallState::UpdateAvailable
         : PluginInstallState::Installed;

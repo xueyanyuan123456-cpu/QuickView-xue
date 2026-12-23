@@ -21353,7 +21353,8 @@ bool HandleHotkeyAction(HWND hwnd, HotkeyAction action) {
             return true;
         }
         if (!QuickView::PluginHost::Instance().IsSrPluginEnabled()) {
-            return true;
+            QuickView::PluginHost::Instance().SetSrPluginEnabled(true);
+            SaveConfig();
         }
         auto models = QuickView::PluginHost::Instance().GetCurrentSrModels();
         std::string curModel = QuickView::PluginHost::Instance().GetSrModelId();

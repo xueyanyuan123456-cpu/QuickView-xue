@@ -38,7 +38,9 @@ static D2D1_RECT_F PinIconRect(float scale) {
 // Favorites pill sits under the pin button on the left, clear of the
 // window min/max/close buttons at the top-right.
 static D2D1_RECT_F FavoritesFilmstripRect(float /*winW*/, float scale) {
-    return D2D1::RectF(6.0f * scale, 52.0f * scale, 124.0f * scale, 92.0f * scale);
+    // Vertical oval, star only (no label), tucked under the pin button so
+    // it covers as little of the image as possible.
+    return D2D1::RectF(10.0f * scale, 52.0f * scale, 46.0f * scale, 104.0f * scale);
 }
 static bool PointInRect(float x, float y, const D2D1_RECT_F& r) {
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
@@ -1203,7 +1205,7 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
             m_brushBg->SetColor(pillClr);
             m_brushBg->SetOpacity(favAlpha);
             pDC->FillRoundedRectangle(
-                D2D1::RoundedRect(favRect, 20.0f * g_uiScale, 20.0f * g_uiScale), m_brushBg.Get());
+                D2D1::RoundedRect(favRect, 18.0f * g_uiScale, 18.0f * g_uiScale), m_brushBg.Get());
             ID2D1SolidColorBrush* pFavBrush = nullptr;
             if (lit) {
                 m_brushSelection->SetOpacity(favAlpha);
@@ -1216,23 +1218,11 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
                 pFavBrush = m_brushText.Get();
             }
             const float starSize = 20.0f * g_uiScale;
-            const float starX = favRect.left + 14.0f * g_uiScale;
+            const float starX = (favRect.left + favRect.right - starSize) / 2.0f;
             const float starY = (favRect.top + favRect.bottom - starSize) / 2.0f;
             QuickView::UI::GeekIconRenderer::DrawVectorIcon(
                 pDC, GeekIcons::StarVector,
                 D2D1::RectF(starX, starY, starX + starSize, starY + starSize), pFavBrush);
-            if (m_textFormatStats) {
-                const wchar_t* favLabel = QvTr(L"Favorites", L"\u6536\u85cf\u5939", L"\u6536\u85cf\u593e");
-                m_textFormatStats->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-                D2D1_RECT_F favTextRect = D2D1::RectF(
-                    starX + starSize + 6.0f * g_uiScale,
-                    (favRect.top + favRect.bottom) / 2.0f - 8.0f * g_uiScale,
-                    favRect.right - 6.0f * g_uiScale,
-                    (favRect.top + favRect.bottom) / 2.0f + 8.0f * g_uiScale);
-                pDC->DrawText(favLabel, (UINT32)wcslen(favLabel), m_textFormatStats.Get(),
-                              favTextRect, pFavBrush, D2D1_DRAW_TEXT_OPTIONS_NONE,
-                              DWRITE_MEASURING_MODE_NATURAL);
-            }
             m_brushSelection->SetOpacity(1.0f);
             m_brushText->SetOpacity(1.0f);
             m_brushBg->SetOpacity(1.0f);

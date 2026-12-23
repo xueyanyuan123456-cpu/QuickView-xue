@@ -294,8 +294,8 @@ void GalleryOverlay::Update(float deltaTime, HWND hwnd) {
     // 3b. Vertical smooth scroll + middle-click autoscroll (FullGrid)
     if (m_autoScroll && m_gridProgress > 0.5f) {
         float dy = m_autoMouseY - m_autoAnchorY;
-        if (fabsf(dy) > 12.0f) {
-            float vel = (dy - (dy>0?12.0f:-12.0f)) * 14.0f; // px/s, farther = faster
+        if (fabsf(dy) > 4.0f) {
+            float vel = (dy - (dy>0?4.0f:-4.0f)) * 30.0f * g_config.GalleryScrollSpeed; // px/s, farther = faster
             m_scrollTop = std::clamp(m_scrollTop + vel * deltaTime, 0.0f, m_maxScroll);
             m_targetScrollTop = m_scrollTop;
             repaintNeeded = true;
@@ -1469,6 +1469,21 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         m_brushSelection->SetOpacity(1.0f); // Reset opacity
     }
     
+    if (m_autoScroll && m_brushSelection) {
+        pDC->SetTransform(D2D1::Matrix3x2F::Identity());
+        float r = 16.0f * g_uiScale;
+        m_brushSelection->SetOpacity(0.9f);
+        pDC->FillEllipse(D2D1::Ellipse(D2D1::Point2F(m_autoAnchorX, m_autoAnchorY), r, r), m_brushSelection.Get());
+        m_brushSelection->SetOpacity(1.0f);
+        if (m_brushText) {
+            float a = 6.0f * g_uiScale;
+            pDC->DrawLine(D2D1::Point2F(m_autoAnchorX-a, m_autoAnchorY-4*g_uiScale), D2D1::Point2F(m_autoAnchorX, m_autoAnchorY-10*g_uiScale), m_brushText.Get(), 2.0f*g_uiScale);
+            pDC->DrawLine(D2D1::Point2F(m_autoAnchorX+a, m_autoAnchorY-4*g_uiScale), D2D1::Point2F(m_autoAnchorX, m_autoAnchorY-10*g_uiScale), m_brushText.Get(), 2.0f*g_uiScale);
+            pDC->DrawLine(D2D1::Point2F(m_autoAnchorX-a, m_autoAnchorY+4*g_uiScale), D2D1::Point2F(m_autoAnchorX, m_autoAnchorY+10*g_uiScale), m_brushText.Get(), 2.0f*g_uiScale);
+            pDC->DrawLine(D2D1::Point2F(m_autoAnchorX+a, m_autoAnchorY+4*g_uiScale), D2D1::Point2F(m_autoAnchorX, m_autoAnchorY+10*g_uiScale), m_brushText.Get(), 2.0f*g_uiScale);
+            pDC->FillEllipse(D2D1::Ellipse(D2D1::Point2F(m_autoAnchorX, m_autoAnchorY), 2.0f*g_uiScale, 2.0f*g_uiScale), m_brushText.Get());
+        }
+    }
     pDC->SetTransform(originalTransform);
 }
 
@@ -1522,10 +1537,10 @@ bool GalleryOverlay::OnKeyDown(UINT key) {
     return true;
 }
 
-bool GalleryOverlay::ToggleAutoScroll(int y) {
+bool GalleryOverlay::ToggleAutoScroll(int x, int y) {
     if (!IsVisible() || m_gridProgress <= 0.5f) return false;
     m_autoScroll = !m_autoScroll;
-    m_autoAnchorY = (float)y; m_autoMouseY = (float)y;
+    m_autoAnchorX = (float)x; m_autoAnchorY = (float)y; m_autoMouseY = (float)y;
     return true;
 }
 bool GalleryOverlay::OnMouseWheel(int delta) {
@@ -1557,7 +1572,7 @@ bool GalleryOverlay::OnMouseWheel(int delta) {
         m_recenterPending = true;
     } else {
         if (m_targetScrollTop < 0.0f) m_targetScrollTop = m_scrollTop;
-        m_targetScrollTop = std::clamp(m_targetScrollTop - delta * 0.9f, 0.0f, m_maxScroll);
+        m_targetScrollTop = std::clamp(m_targetScrollTop - delta * 0.9f * g_config.GalleryScrollSpeed, 0.0f, m_maxScroll);
     }
     return true;
 }

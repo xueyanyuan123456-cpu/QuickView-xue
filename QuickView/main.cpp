@@ -609,6 +609,7 @@ RatingStore g_ratingStore;
 GalleryOverlay g_gallery;  // Non-static for extern access from UIRenderer
 Toolbar g_toolbar;
 static bool g_favFloatDragging = false;
+bool g_favAnimate = false;
 static bool FavFloatHit(HWND hwnd, POINT pt) { if (!g_config.ShowFavFloatButton) return false; RECT rc; GetClientRect(hwnd,&rc); float sz=std::clamp(g_config.FavFloatSize,32.0f,160.0f); float cx=g_config.FavFloatX>=0?std::clamp(g_config.FavFloatX,sz*0.5f,(float)rc.right-sz*0.5f):(float)rc.right-sz*0.5f-28.0f; float cy=g_config.FavFloatY>=0?std::clamp(g_config.FavFloatY,sz*0.5f,(float)rc.bottom-sz*0.5f):(float)rc.bottom-sz*0.5f-28.0f; float dx=pt.x-cx, dy=pt.y-cy; return dx*dx+dy*dy <= sz*sz*0.25f; }  // Non-static for extern access from UIRenderer
 SettingsOverlay g_settingsOverlay;  // Non-static for extern access from UIRenderer
 HelpOverlay g_helpOverlay; // Non-static for extern access
@@ -15479,7 +15480,7 @@ SKIP_EDGE_NAV:;
     case WM_LBUTTONDOWN: {
         POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
         if (g_favFloatDragging) { g_favFloatDragging = false; g_config.FavFloatX = (float)pt.x; g_config.FavFloatY = (float)pt.y; ReleaseCapture(); SaveConfig(); RequestRepaint(PaintLayer::Static); return 0; }
-        if (FavFloatHit(hwnd, pt)) { const std::wstring fp = GetPaneContext(PaneSlot::Primary).path; if (!fp.empty() && fp.find(L'|') == std::wstring::npos) { int r = QuickView::Favorites::Toggle(fp); g_osd.Show(hwnd, r==1?QvTr(L"Added to favorites",L"\u5df2\u52a0\u5165\u6536\u85cf\u5939",L"\u5df2\u52a0\u5165\u6536\u85cf\u593e"):QvTr(L"Removed from favorites",L"\u5df2\u53d6\u6d88\u6536\u85cf",L"\u5df2\u53d6\u6d88\u6536\u85cf"), false); RefreshFavoritesListIfActive(hwnd); } RequestRepaint(PaintLayer::Static); return 0; }
+        if (FavFloatHit(hwnd, pt)) { const std::wstring fp = GetPaneContext(PaneSlot::Primary).path; if (!fp.empty() && fp.find(L'|') == std::wstring::npos) { int r = QuickView::Favorites::Toggle(fp); g_favAnimate = true; g_osd.Show(hwnd, r==1?QvTr(L"Added to favorites",L"\u5df2\u52a0\u5165\u6536\u85cf\u5939",L"\u5df2\u52a0\u5165\u6536\u85cf\u593e"):QvTr(L"Removed from favorites",L"\u5df2\u53d6\u6d88\u6536\u85cf",L"\u5df2\u53d6\u6d88\u6536\u85cf"), false); RefreshFavoritesListIfActive(hwnd); } RequestRepaint(PaintLayer::Static); return 0; }
 
         if (QuickView::UI::AiActionOverlay::Instance().IsVisible()) {
             if (QuickView::UI::AiActionOverlay::Instance().OnLButtonDown((float)pt.x, (float)pt.y)) return 0;

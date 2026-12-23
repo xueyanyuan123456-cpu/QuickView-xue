@@ -1551,6 +1551,94 @@ void CompositionEngine::SetWebViewProxyOpacity(float opacity) {
     }
 }
 
+
+void CompositionEngine::HideFavButton() {
+    if (m_favVisual) m_favVisual->SetOpacity(0.0f);
+    if (m_favYellowVisual) m_favYellowVisual->SetOpacity(0.0f);
+    if (m_device) m_device->Commit();
+}
+void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favorited, bool animate, D2D1_COLOR_F accent) {
+    if (!m_device || !m_rootVisual) return;
+    const UINT S = 192;
+    bool needDraw = !m_favVisual || fabsf(m_favSize - size) > 0.5f ||
+        fabsf(m_favAccent.r-accent.r)>0.01f || fabsf(m_favAccent.g-accent.g)>0.01f || fabsf(m_favAccent.b-accent.b)>0.01f;
+    if (!m_favVisual) {
+        m_device->CreateVisual(&m_favVisual);
+        m_device->CreateVisual(&m_favYellowVisual);
+        m_device->CreateScaleTransform(&m_favScale);
+        m_favScale->SetCenterX(S*0.5f); m_favScale->SetCenterY(S*0.5f);
+        m_rootVisual->AddVisual(m_favVisual.Get(), TRUE, m_dynamicLayer.visual.Get());
+        m_rootVisual->AddVisual(m_favYellowVisual.Get(), TRUE, m_favVisual.Get());
+    }
+    if (needDraw) {
+        m_favSize = size; m_favAccent = accent;
+        for (int v = 0; v < 2; ++v) {
+            auto& surf = v ? m_favYellowSurface : m_favSurface;
+            surf.Reset();
+            m_device->CreateSurface(S, S, kUiSurfaceFormat, DXGI_ALPHA_MODE_PREMULTIPLIED, &surf);
+            ID2D1DeviceContext* dc = BeginDrawHelper(surf.Get(), kUiSurfaceFormat);
+            if (!dc) continue;
+            dc->Clear(D2D1::ColorF(0,0,0,0));
+            ComPtr<ID2D1SolidColorBrush> brush;
+            D2D1_COLOR_F ac = accent; ac.a = 1.0f;
+            dc->CreateSolidColorBrush(ac, &brush);
+            float r = S*0.5f * (size/ (float)S) * ((float)S/size); // full surface circle scaled by transform
+            dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(S*0.5f,S*0.5f), S*0.5f, S*0.5f), brush.Get());
+            ComPtr<ID2D1SolidColorBrush> star;
+            dc->CreateSolidColorBrush(v ? D2D1::ColorF(1.0f,0.84f,0.0f,1.0f) : D2D1::ColorF(1,1,1,1), &star);
+            float isz = S*0.52f;
+            // star polygon
+            ComPtr<ID2D1PathGeometry> geo;
+            ComPtr<ID2D1Factory> fac; dc->GetFactory(&fac);
+            fac->CreatePathGeometry(&geo);
+            ComPtr<ID2D1GeometrySink> sink; geo->Open(&sink);
+            for (int i=0;i<10;i++) {
+                double ang = -3.14159265/2 + i*3.14159265/5;
+                float rad = (i%2==0)? isz*0.5f : isz*0.21f;
+                D2D1_POINT_2F pt = D2D1::Point2F(S*0.5f + (float)cos(ang)*rad, S*0.5f + (float)sin(ang)*rad);
+                if (i==0) sink->BeginFigure(pt, D2D1_FIGURE_BEGIN_FILLED); else sink->AddLine(pt);
+            }
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED); sink->Close();
+            dc->FillGeometry(geo.Get(), star.Get());
+            surf->EndDraw();
+        }
+        m_favVisual->SetContent(m_favSurface.Get());
+        m_favYellowVisual->SetContent(m_favYellowSurface.Get());
+    }
+    float baseScale = size / (float)S;
+    for (auto* vis : {m_favVisual.Get(), m_favYellowVisual.Get()}) {
+        vis->SetOffsetX(cx - S*0.5f);
+        vis->SetOffsetY(cy - S*0.5f);
+        vis->SetTransform(m_favScale.Get());
+    }
+    if (animate) {
+        // Native DComp spring-like overshoot: scale 0.7 -> 1.18 -> 1.0 (cubic segments, compositor vsync)
+        ComPtr<IDCompositionAnimation> anim;
+        m_device->CreateAnimation(&anim);
+        double T1=0.14, T2=0.22;
+        float s0=baseScale*0.7f, s1=baseScale*1.18f, s2=baseScale;
+        anim->AddCubic(0.0, s0, (float)(3*(s1-s0)/T1), (float)(-3*(s1-s0)/(T1*T1)), (float)((s1-s0)/(T1*T1*T1)));
+        anim->AddCubic(T1, s1, 0.0f, (float)(-3*(s1-s2)/(T2*T2)), (float)(2*(s1-s2)/(T2*T2*T2)));
+        anim->End(T1+T2, s2);
+        m_favScale->SetScaleX(anim.Get());
+        m_favScale->SetScaleY(anim.Get());
+        // Crossfade white<->yellow natively
+        ComPtr<IDCompositionAnimation> fadeIn, fadeOut;
+        m_device->CreateAnimation(&fadeIn); m_device->CreateAnimation(&fadeOut);
+        fadeIn->AddCubic(0.0, 0.0f, 3.0f/0.25f, -3.0f/(0.25f*0.25f), 1.0f/(0.25f*0.25f*0.25f));
+        fadeIn->End(0.25, 1.0f);
+        fadeOut->AddCubic(0.0, 1.0f, -3.0f/0.25f, 3.0f/(0.25f*0.25f), -1.0f/(0.25f*0.25f*0.25f));
+        fadeOut->End(0.25, 0.0f);
+        if (favorited) { m_favYellowVisual->SetOpacity(fadeIn.Get()); m_favVisual->SetOpacity(fadeOut.Get()); }
+        else { m_favVisual->SetOpacity(fadeIn.Get()); m_favYellowVisual->SetOpacity(fadeOut.Get()); }
+    } else {
+        m_favScale->SetScaleX(baseScale); m_favScale->SetScaleY(baseScale);
+        m_favVisual->SetOpacity(favorited?0.0f:1.0f);
+        m_favYellowVisual->SetOpacity(favorited?1.0f:0.0f);
+    }
+    m_device->Commit();
+}
+
 void CompositionEngine::AnimateSlide(float fromOffset) {
     if (!m_device || !m_translateTransform) return;
     ComPtr<IDCompositionAnimation> anim;

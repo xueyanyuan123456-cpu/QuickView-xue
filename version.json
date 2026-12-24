@@ -1,10 +1,10 @@
 {
-  "version": "xue35",
-  "url": "https://github.com/xueyanyuan123456-cpu/QuickView-xue/releases/download/xue35/QuickView-portable-xue35-whiteicon.zip",
-  "url_x64": "https://github.com/xueyanyuan123456-cpu/QuickView-xue/releases/download/xue35/QuickView-portable-xue35-whiteicon.zip",
+  "version": "xue41",
+  "url": "https://github.com/xueyanyuan123456-cpu/QuickView-xue/releases/download/xue41/QuickView-portable-xue41-whiteicon.zip",
+  "url_x64": "https://github.com/xueyanyuan123456-cpu/QuickView-xue/releases/download/xue41/QuickView-portable-xue41-whiteicon.zip",
   "url_arm64": "",
-  "sha256_x64": "6a5c777db54414ebe4018c6644ae479cfc27abf11dc475e0547743e96e5936c9",
+  "sha256_x64": "727d33acdba40703c0d80f74d2a941d4488db7b6b0412aad6ab24ed4f6e70946",
   "sha256_arm64": "",
-  "date": "2026-12-23",
-  "changelog": "## QuickView-xue xue35 更新说明\r\n\r\n- **独立悬浮收藏按钮**：支持中键拖动定位、滚轮调整大小、左键固定。\r\n- **收藏动画**：收藏时白星变黄星，采用 DComp 原生动画。\r\n- **工具栏入口**：新增爱心收藏夹入口与退出按钮。\r\n- **工具栏大小调整**：可调整工具栏大小。\r\n- **全屏打开**：打开时窗口全屏。\r\n- **切图动画**：新增切图滑动动画。\r\n- **机械硬盘优化**：针对机械硬盘进行优化。\r\n- **精简界面**：移除插件 / AI 栏。\r\n- **便携版**：不向 C 盘写入文件。\r\n\r\n附件为便携版压缩包，解压后即可使用。"
+  "date": "2026-12-24",
+  "changelog": "## QuickView-xue xue41（最终版）\r\n\r\n本版本为最终版本。\r\n\r\n### 更新内容\r\n\r\n- 悬浮收藏星标：采用白色与黄色配色，加入原生动画效果。\r\n- 爱心进出动画：优化爱心图标的进入与退出动画。\r\n- 工具栏尺寸：调整工具栏尺寸，显示更协调。\r\n- 打开最大化：启动打开时自动最大化窗口。\r\n- iOS 风格滑动：加入 iOS 风格的滑动体验。\r\n- 机械硬盘优化：针对 HDD 机械硬盘进行优化。\r\n- 画廊滚动：画廊平滑滚动，支持鼠标中键自动滚动，并优化滚动距离。\r\n- 无级缩放：支持无级原生缩放。\r\n- 精简功能：移除插件与 AI 相关功能。\r\n- 便携版：提供 portable 便携版，解压即可使用。\r\n\r\n### 下载\r\n\r\n请下载附件中的便携版压缩包：`QuickView-portable-xue41-whiteicon.zip`。"
 }

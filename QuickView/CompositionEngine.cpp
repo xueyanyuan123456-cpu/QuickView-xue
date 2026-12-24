@@ -1203,10 +1203,57 @@ HRESULT CompositionEngine::UpdateTransformMatrix(VisualState vs, float /*winW*/,
                          (fabsf(effectivePanY - m_currentPanY) > 0.0001f);
 
     if (targetChanged) {
-        m_scaleTransform->SetScaleX(targetScaleX);
-        m_scaleTransform->SetScaleY(targetScaleY);
-        if (GetTickCount() >= m_slideAnimEndTick) m_translateTransform->SetOffsetX(effectivePanX);
-        m_translateTransform->SetOffsetY(effectivePanY);
+        // Native DComp zoom with seamless retargeting: estimate the value
+        // currently on screen from the in-flight animation, start from there.
+        const double T = 0.12;
+        ULONGLONG nowTick = GetTickCount64();
+        auto easeOut = [&](float from, float to) {
+            if (m_zoomAnimStart == 0) return from;
+            double t = (double)(nowTick - m_zoomAnimStart) / 1000.0;
+            if (t >= T) return to;
+            double u = 1.0 - t / T;
+            return (float)(to + (from - to) * u * u * u);
+        };
+        float fromSX = easeOut(m_zoomFromSX, m_zoomToSX);
+        float fromSY = easeOut(m_zoomFromSY, m_zoomToSY);
+        float fromPX = easeOut(m_zoomFromPX, m_zoomToPX);
+        float fromPY = easeOut(m_zoomFromPY, m_zoomToPY);
+        if (m_zoomAnimStart == 0) {
+            fromSX = m_currentScale * m_currentCompScaleX;
+            fromSY = m_currentScale * m_currentCompScaleY;
+            fromPX = m_currentPanX; fromPY = m_currentPanY;
+        }
+        bool compChanged = fabsf(compScaleX - m_currentCompScaleX) > 0.0001f || fabsf(compScaleY - m_currentCompScaleY) > 0.0001f;
+        bool scaleJump = !compChanged && fromSX > 0.0001f && fabsf(targetScaleX / fromSX - 1.0f) > 0.0005f;
+        if (scaleJump && m_device) {
+            auto mkAnim = [&](float from, float to) {
+                ComPtr<IDCompositionAnimation> a;
+                if (FAILED(m_device->CreateAnimation(&a)) || !a) return a;
+                float A = from - to;
+                a->AddCubic(0.0, from, (float)(-3.0 * A / T), (float)(3.0 * A / (T * T)), (float)(-A / (T * T * T)));
+                a->End(T, to);
+                return a;
+            };
+            auto aSX = mkAnim(fromSX, targetScaleX);
+            auto aSY = mkAnim(fromSY, targetScaleY);
+            auto aPX = mkAnim(fromPX, effectivePanX);
+            auto aPY = mkAnim(fromPY, effectivePanY);
+            if (aSX) m_scaleTransform->SetScaleX(aSX.Get()); else m_scaleTransform->SetScaleX(targetScaleX);
+            if (aSY) m_scaleTransform->SetScaleY(aSY.Get()); else m_scaleTransform->SetScaleY(targetScaleY);
+            if (GetTickCount() >= m_slideAnimEndTick) {
+                if (aPX) m_translateTransform->SetOffsetX(aPX.Get()); else m_translateTransform->SetOffsetX(effectivePanX);
+            }
+            if (aPY) m_translateTransform->SetOffsetY(aPY.Get()); else m_translateTransform->SetOffsetY(effectivePanY);
+            m_zoomAnimStart = nowTick;
+            m_zoomFromSX=fromSX; m_zoomFromSY=fromSY; m_zoomFromPX=fromPX; m_zoomFromPY=fromPY;
+            m_zoomToSX=targetScaleX; m_zoomToSY=targetScaleY; m_zoomToPX=effectivePanX; m_zoomToPY=effectivePanY;
+        } else {
+            m_scaleTransform->SetScaleX(targetScaleX);
+            m_scaleTransform->SetScaleY(targetScaleY);
+            if (GetTickCount() >= m_slideAnimEndTick) m_translateTransform->SetOffsetX(effectivePanX);
+            m_translateTransform->SetOffsetY(effectivePanY);
+            m_zoomAnimStart = 0;
+        }
     }
     
     // E. Center Screen: [REMOVED]

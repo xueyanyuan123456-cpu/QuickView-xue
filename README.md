@@ -59,6 +59,9 @@ Switching images now slides with a smooth, nonlinear ease-out — tap for a gent
 - **Gallery scroll distance** slider in Settings → Controls (0.3×–4.0×, default 1.6×)
 - **Middle-click** inside the gallery starts browser-style autoscroll: move the mouse away from the anchor to scroll, farther means faster, with an anchor indicator and up/down cursor; click again to stop. Outside the gallery, middle-click keeps your own binding (e.g. fullscreen)
 
+### 🔍 Stepless Native Zoom
+Wheel zoom is a native DirectComposition animation: scale and pan are interpolated by the compositor at your display's refresh rate (240 Hz+), with seamless retargeting while you keep scrolling — no timer steps, no jumping, no flicker, even on fast wheel spins.
+
 ### 🖥️ Open Maximized (Window Fullscreen)
 A new **"Open maximized"** option in Settings → Interface, sitting above the existing fullscreen option, with the same choices (Off / Large images only / All images). The two options are mutually exclusive — enabling one automatically greys out the other.
 

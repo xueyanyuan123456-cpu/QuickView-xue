@@ -305,4 +305,8 @@ private:
     // [Overlay Mode] Root visual opacity (1.0 = fully opaque)
     float m_rootOpacity = 1.0f;
     DWORD m_slideAnimEndTick = 0;
+    // In-flight native zoom animation (for seamless retargeting)
+    ULONGLONG m_zoomAnimStart = 0;
+    float m_zoomFromSX=0,m_zoomFromSY=0,m_zoomFromPX=0,m_zoomFromPY=0;
+    float m_zoomToSX=0,m_zoomToSY=0,m_zoomToPX=0,m_zoomToPY=0;
 };

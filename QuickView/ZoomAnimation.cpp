@@ -212,8 +212,8 @@ bool SmoothZoomController::Tick(HWND hwnd) {
     if (dt > 0.05f) dt = 0.05f;
     m_context.SmoothZoom.LastTick = now;
 
-    const float zoomAlpha = 1.0f - expf(-72.0f * dt);
-    const float windowAlpha = 1.0f - expf(-50.0f * dt);
+    const float zoomAlpha = 1.0f - expf(-42.0f * dt);
+    const float windowAlpha = 1.0f - expf(-36.0f * dt);
     m_context.SmoothZoom.CurrentZoom += (m_context.SmoothZoom.TargetZoom - m_context.SmoothZoom.CurrentZoom) * zoomAlpha;
 
     bool windowDone = true;

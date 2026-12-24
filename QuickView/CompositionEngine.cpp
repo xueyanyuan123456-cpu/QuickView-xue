@@ -1203,10 +1203,37 @@ HRESULT CompositionEngine::UpdateTransformMatrix(VisualState vs, float /*winW*/,
                          (fabsf(effectivePanY - m_currentPanY) > 0.0001f);
 
     if (targetChanged) {
-        m_scaleTransform->SetScaleX(targetScaleX);
-        m_scaleTransform->SetScaleY(targetScaleY);
-        if (GetTickCount() >= m_slideAnimEndTick) m_translateTransform->SetOffsetX(effectivePanX);
-        m_translateTransform->SetOffsetY(effectivePanY);
+        // Native DComp zoom: compositor interpolates scale+pan at display refresh
+        // (240Hz+) instead of 16ms timer steps. Animate from last displayed values.
+        float fromSX = m_currentScale * m_currentCompScaleX;
+        float fromSY = m_currentScale * m_currentCompScaleY;
+        bool scaleJump = fromSX > 0.0001f && fabsf(targetScaleX / fromSX - 1.0f) > 0.001f;
+        if (scaleJump && m_device) {
+            const double T = 0.16;
+            auto mkAnim = [&](float from, float to) {
+                ComPtr<IDCompositionAnimation> a;
+                if (FAILED(m_device->CreateAnimation(&a)) || !a) return a;
+                float A = from - to;
+                a->AddCubic(0.0, from, (float)(-3.0 * A / T), (float)(3.0 * A / (T * T)), (float)(-A / (T * T * T)));
+                a->End(T, to);
+                return a;
+            };
+            auto aSX = mkAnim(fromSX, targetScaleX);
+            auto aSY = mkAnim(fromSY, targetScaleY);
+            auto aPX = mkAnim(m_currentPanX, effectivePanX);
+            auto aPY = mkAnim(m_currentPanY, effectivePanY);
+            if (aSX) m_scaleTransform->SetScaleX(aSX.Get()); else m_scaleTransform->SetScaleX(targetScaleX);
+            if (aSY) m_scaleTransform->SetScaleY(aSY.Get()); else m_scaleTransform->SetScaleY(targetScaleY);
+            if (GetTickCount() >= m_slideAnimEndTick) {
+                if (aPX) m_translateTransform->SetOffsetX(aPX.Get()); else m_translateTransform->SetOffsetX(effectivePanX);
+            }
+            if (aPY) m_translateTransform->SetOffsetY(aPY.Get()); else m_translateTransform->SetOffsetY(effectivePanY);
+        } else {
+            m_scaleTransform->SetScaleX(targetScaleX);
+            m_scaleTransform->SetScaleY(targetScaleY);
+            if (GetTickCount() >= m_slideAnimEndTick) m_translateTransform->SetOffsetX(effectivePanX);
+            m_translateTransform->SetOffsetY(effectivePanY);
+        }
     }
     
     // E. Center Screen: [REMOVED]

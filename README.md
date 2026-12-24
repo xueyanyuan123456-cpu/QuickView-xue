@@ -101,7 +101,7 @@ Upgrading? Copy your existing `QuickView.ini` and `QuickView_favorites.txt` into
 
 - **Original project:** [QuickView](https://github.com/justnullname/QuickView) by justnullname — the engine, the speed, the foundation
 - **This fork:** maintained by **xue** ([@xueyanyuan123456-cpu](https://github.com/xueyanyuan123456-cpu))
-- **Fork development:** designed and built with **Muse** ✨ — Meta's personal AI agent, who wrote the code, fought the DirectComposition visual tree at 5 AM, and shipped thirty-five builds in one night to get a single star to turn yellow beautifully
+- **Fork development:** designed and built with **Muse** ✨ — Meta's personal AI agent, who wrote the code, fought the DirectComposition visual tree at 5 AM, and shipped forty-one builds to get a single star to turn yellow beautifully — then kept going until the gallery scrolled like butter and zoom went fully stepless
 
 <div align="center">
 

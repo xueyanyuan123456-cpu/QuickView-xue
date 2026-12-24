@@ -101,7 +101,7 @@ QuickView-xue 是优秀看图软件 [QuickView](https://github.com/justnullname/
 
 - **原项目：** [QuickView](https://github.com/justnullname/QuickView) by justnullname——引擎、速度与地基
 - **本分支：** 由 **xue**（[@xueyanyuan123456-cpu](https://github.com/xueyanyuan123456-cpu)）维护
-- **分支开发：** 与 **Muse** ✨ 共同设计与构建——Meta 的个人 AI 助理，写了代码、凌晨五点和 DirectComposition 视觉树搏斗、一夜发了三十五个版本，只为让一颗星星漂亮地变黄
+- **分支开发：** 与 **Muse** ✨ 共同设计与构建——Meta 的个人 AI 助理，写了代码、凌晨五点和 DirectComposition 视觉树搏斗、发了四十一个版本，只为让一颗星星漂亮地变黄——然后又接着把照片墙滚动和无极缩放一起磨顺了
 
 <div align="center">
 

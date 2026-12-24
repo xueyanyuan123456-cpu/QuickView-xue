@@ -1205,7 +1205,7 @@ HRESULT CompositionEngine::UpdateTransformMatrix(VisualState vs, float /*winW*/,
     if (targetChanged) {
         // Native DComp zoom with seamless retargeting: estimate the value
         // currently on screen from the in-flight animation, start from there.
-        const double T = 0.18;
+        const double T = 0.12;
         ULONGLONG nowTick = GetTickCount64();
         auto easeOut = [&](float from, float to) {
             if (m_zoomAnimStart == 0) return from;
@@ -1223,7 +1223,8 @@ HRESULT CompositionEngine::UpdateTransformMatrix(VisualState vs, float /*winW*/,
             fromSY = m_currentScale * m_currentCompScaleY;
             fromPX = m_currentPanX; fromPY = m_currentPanY;
         }
-        bool scaleJump = fromSX > 0.0001f && fabsf(targetScaleX / fromSX - 1.0f) > 0.0005f;
+        bool compChanged = fabsf(compScaleX - m_currentCompScaleX) > 0.0001f || fabsf(compScaleY - m_currentCompScaleY) > 0.0001f;
+        bool scaleJump = !compChanged && fromSX > 0.0001f && fabsf(targetScaleX / fromSX - 1.0f) > 0.0005f;
         if (scaleJump && m_device) {
             auto mkAnim = [&](float from, float to) {
                 ComPtr<IDCompositionAnimation> a;

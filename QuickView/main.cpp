@@ -610,6 +610,7 @@ GalleryOverlay g_gallery;  // Non-static for extern access from UIRenderer
 Toolbar g_toolbar;
 static bool g_favFloatDragging = false;
 bool g_favAnimate = false;
+int g_pendingSlideDir = 0;
 float g_favPendX=0,g_favPendY=0,g_favPendSz=64; bool g_favPendFav=false,g_favPendAnim=false,g_favPendShow=false; D2D1_COLOR_F g_favPendAccent={0,0,0,1};
 static bool FavFloatHit(HWND hwnd, POINT pt) { if (!g_config.ShowFavFloatButton) return false; RECT rc; GetClientRect(hwnd,&rc); float sz=std::clamp(g_config.FavFloatSize,32.0f,160.0f); float cx=g_config.FavFloatX>=0?std::clamp(g_config.FavFloatX,sz*0.5f,(float)rc.right-sz*0.5f):(float)rc.right-sz*0.5f-28.0f; float cy=g_config.FavFloatY>=0?std::clamp(g_config.FavFloatY,sz*0.5f,(float)rc.bottom-sz*0.5f):(float)rc.bottom-sz*0.5f-28.0f; float dx=pt.x-cx, dy=pt.y-cy; return dx*dx+dy*dy <= sz*sz*0.25f; }  // Non-static for extern access from UIRenderer
 SettingsOverlay g_settingsOverlay;  // Non-static for extern access from UIRenderer
@@ -17587,6 +17588,10 @@ void ProcessEngineEvents(HWND hwnd) {
             if (evt.generationId != 0 && evt.generationId != pane.generationId) {
                 break;
             }
+            if (targetSlot == PaneSlot::Primary && g_pendingSlideDir != 0) {
+                if (g_config.NavSlideAnim && g_compEngine) g_compEngine->AnimateSlide((float)g_pendingSlideDir * 160.0f);
+                g_pendingSlideDir = 0;
+            }
             
             // === LEFT PANE: Lean handler (upload bitmap/SVG/anim, store metadata, done) ===
             if (targetSlot == PaneSlot::Left) {
@@ -19392,7 +19397,7 @@ void NavigateEdge(HWND hwnd, bool toLast) {
 }
 
 void Navigate(HWND hwnd, int direction) {
-    if (g_config.NavSlideAnim && g_compEngine) g_compEngine->AnimateSlide((float)direction * 160.0f);
+    g_pendingSlideDir = direction; // animate on presentation, not on keypress
     if (g_cropState.IsActive) return; // Natively block any interface-triggered navigation in crop mode
     if (GetPaneContext(PaneSlot::Primary).navigator.Count() <= 0) return;
     QuickView::PendingAction pending = (direction > 0) ? QuickView::PendingAction::NavigateNext : QuickView::PendingAction::NavigatePrev;

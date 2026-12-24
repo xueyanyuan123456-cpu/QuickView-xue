@@ -133,6 +133,7 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
                                 bool isTouch,
                                 LinearWideStringPool stringCache) {
     DismissAll();
+    if (GetCapture()) ReleaseCapture();
     EnsureClassRegistered();
 
     auto menu = std::make_unique<GeekContextMenu>();
@@ -201,6 +202,7 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
     menu->RenderAndUI();
 
     ShowWindow(menu->m_hwnd, SW_SHOW);
+    menu->RenderAndUI(); // retry first frame in case surface was stale
     SetForegroundWindow(menu->m_hwnd);
     menu->m_hasBackdrop = menu->ApplyBackdrop();
     menu->ArmDismissGrace();

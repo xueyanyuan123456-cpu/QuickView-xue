@@ -10,7 +10,7 @@
 [![平台](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/xueyanyuan123456-cpu/QuickView-xue/releases/latest)
 [![许可证](https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
-[**⬇️ 下载最新便携版**](https://github.com/xueyanyuan123456-cpu/QuickView-xue/releases/latest)
+[**⬇️ 下载最新便携版（xue41）**](https://github.com/xueyanyuan123456-cpu/QuickView-xue/releases/latest)
 
 [English](README.md) · **简体中文**
 

@@ -1429,6 +1429,7 @@ struct AppConfig {
     bool NavSlideAnim = true;
     float ToolbarScale = 1.0f;
     float GalleryScrollSpeed = 1.6f;
+    float FilmstripScrollSpeed = 1.6f;
     bool ShowFavFloatButton = true;
     float FavFloatX = -1.0f;
     float FavFloatY = -1.0f;

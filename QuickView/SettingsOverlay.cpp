@@ -3260,6 +3260,7 @@ void SettingsOverlay::BuildControlTab(SettingsTab& tabControl) {
         AddSimpleToggle(tabControl, QvTr(L"Slide Animation", L"\u5207\u56fe\u6ed1\u52a8\u52a8\u753b", L"\u5207\u5716\u6ed1\u52d5\u52d5\u756b"), &g_config.NavSlideAnim);
         { SettingsItem it{QvTr(L"Toolbar Size", L"\u5de5\u5177\u680f\u5927\u5c0f", L"\u5de5\u5177\u5217\u5927\u5c0f"), OptionType::Slider, nullptr, &g_config.ToolbarScale}; it.minVal=0.7f; it.maxVal=2.0f; it.displayFormat=L"%.2f x"; tabControl.items.push_back(std::move(it)); }
         { SettingsItem it{QvTr(L"Gallery Scroll Speed", L"\u7167\u7247\u5899\u6eda\u52a8\u8ddd\u79bb", L"\u7167\u7247\u5899\u6eda\u52a8\u8ddd\u79bb"), OptionType::Slider, nullptr, &g_config.GalleryScrollSpeed}; it.minVal=0.3f; it.maxVal=4.0f; it.displayFormat=L"%.2f x"; tabControl.items.push_back(std::move(it)); }
+        { SettingsItem it{QvTr(L"Filmstrip Scroll Speed", L"\u7f29\u7565\u56fe\u6eda\u52a8\u8ddd\u79bb", L"\u7f29\u7565\u56fe\u6eda\u52a8\u8ddd\u79bb"), OptionType::Slider, nullptr, &g_config.FilmstripScrollSpeed}; it.minVal=0.3f; it.maxVal=4.0f; it.displayFormat=L"%.2f x"; tabControl.items.push_back(std::move(it)); }
         AddSimpleToggle(tabControl, QvTr(L"Floating Favorite Button", L"\u60ac\u6d6e\u6536\u85cf\u6309\u94ae", L"\u60f8\u6d6e\u6536\u85cf\u6309\u9215"), &g_config.ShowFavFloatButton);
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_InvertWheel, &g_config.InvertWheel);
         AddSimpleToggle(tabControl, AppStrings::g.Settings_Label_InvertButtons, &g_config.InvertXButton);

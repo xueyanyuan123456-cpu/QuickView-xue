@@ -5505,6 +5505,7 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddBool(L"NavSlideAnim", cfg.NavSlideAnim);
     sec.AddFloat(L"ToolbarScale", cfg.ToolbarScale);
     sec.AddFloat(L"GalleryScrollSpeed", cfg.GalleryScrollSpeed);
+    sec.AddFloat(L"FilmstripScrollSpeed", cfg.FilmstripScrollSpeed);
     sec.AddBool(L"ShowFavFloatButton", cfg.ShowFavFloatButton);
     sec.AddFloat(L"FavFloatX", cfg.FavFloatX);
     sec.AddFloat(L"FavFloatY", cfg.FavFloatY);
@@ -5980,6 +5981,7 @@ void LoadConfig() {
         { L"View",     L"NavigatorOffsetX",           &AppConfig::NavigatorOffsetX,           L"12.0",  1.0f,  0.0f },
         { L"Controls", L"ToolbarScale",               &AppConfig::ToolbarScale,               L"1.0",   1.0f,  0.0f },
         { L"Controls", L"GalleryScrollSpeed",         &AppConfig::GalleryScrollSpeed,         L"1.6",   1.6f,  0.0f },
+        { L"Controls", L"FilmstripScrollSpeed",       &AppConfig::FilmstripScrollSpeed,       L"1.6",   1.6f,  0.0f },
         { L"Controls", L"FavFloatX",                  &AppConfig::FavFloatX,                  L"-1.0",  1.0f,  0.0f },
         { L"Controls", L"FavFloatY",                  &AppConfig::FavFloatY,                  L"-1.0",  1.0f,  0.0f },
         { L"Controls", L"FavFloatSize",               &AppConfig::FavFloatSize,               L"64.0",  1.0f,  0.0f },

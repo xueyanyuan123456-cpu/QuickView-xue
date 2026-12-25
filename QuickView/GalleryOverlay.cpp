@@ -282,7 +282,7 @@ void GalleryOverlay::Update(float deltaTime, HWND hwnd) {
         }
         if (fabsf(m_scrollLeft - m_targetScrollLeft) > 0.1f) {
             float speed = g_config.GlassUIAnimations ? 12.0f : 100.0f;
-            m_scrollLeft += (m_targetScrollLeft - m_scrollLeft) * deltaTime * speed;
+            m_scrollLeft += (m_targetScrollLeft - m_scrollLeft) * (1.0f - expf(-deltaTime * speed));
             m_scrollLeft = std::clamp(m_scrollLeft, 0.0f, m_maxScrollLeft);
             repaintNeeded = true;
         }
@@ -1569,9 +1569,8 @@ bool GalleryOverlay::OnMouseWheel(int delta) {
     
     // Horizontal scroll in filmstrip / vertical scroll in grid
     if (m_gridProgress < 0.5f) {
-        m_scrollLeft -= delta * 0.5f;
-        m_scrollLeft = std::clamp(m_scrollLeft, 0.0f, m_maxScrollLeft);
-        m_targetScrollLeft = m_scrollLeft; // Sync target to prevent smooth-scroll snap-back
+        if (m_targetScrollLeft < 0.0f) m_targetScrollLeft = m_scrollLeft;
+        m_targetScrollLeft = std::clamp(m_targetScrollLeft - delta * 0.9f * g_config.FilmstripScrollSpeed, 0.0f, m_maxScrollLeft);
         m_velocityX = 0.0f;               // Kill any residual inertia
         m_lastUserScrollTime = GetTickCount(); // Suppress auto-centering while user browses
         m_recenterPending = true;

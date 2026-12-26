@@ -535,6 +535,8 @@ void GeekContextMenu::CreateResources() {
         &m_dcompSurface);
     if (FAILED(hr)) return;
 
+    m_surfaceW = winSize.cx;
+    m_surfaceH = winSize.cy;
     m_dcompVisual->SetContent(m_dcompSurface.Get());
     m_dcompDevice->Commit();
 
@@ -1121,6 +1123,15 @@ void GeekContextMenu::RenderAndUI() {
     if (width <= 0 || height <= 0)
         return;
 
+    if ((width != m_surfaceW || height != m_surfaceH) && m_dcompDevice && m_dcompVisual) {
+        ComPtr<IDCompositionSurface> surf;
+        if (SUCCEEDED(m_dcompDevice->CreateSurface(width, height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_PREMULTIPLIED, &surf)) && surf) {
+            m_dcompSurface = surf;
+            m_surfaceW = width;
+            m_surfaceH = height;
+            m_dcompVisual->SetContent(m_dcompSurface.Get());
+        }
+    }
     float easeT = 1.0f;
     if (m_animating) {
         easeT = 1.0f - std::pow(1.0f - m_animT, 3.0f);

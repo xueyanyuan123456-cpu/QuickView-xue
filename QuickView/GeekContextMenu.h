@@ -236,6 +236,8 @@ private:
     ComPtr<IDCompositionTarget> m_dcompTarget;
     ComPtr<IDCompositionVisual2> m_dcompVisual;
     ComPtr<IDCompositionSurface> m_dcompSurface;
+    int m_surfaceW = 0;
+    int m_surfaceH = 0;
     ComPtr<IDWriteFactory> m_dwFactory;
     ComPtr<IDWriteTextFormat> m_itemFont;
     ComPtr<IDWriteTextFormat> m_shortcutFont;

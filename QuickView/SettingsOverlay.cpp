@@ -8887,9 +8887,8 @@ SettingsAction SettingsOverlay::OnMouseMove(float x, float y) {
     m_isHoveringScrollbar = (m_settingsContentHeight > visibleH) &&
                             (x >= trackRect.left && x <= trackRect.right && y >= trackRect.top && y <= trackRect.bottom);
 
-    // Default Cursor for Overlay
+    // Default Cursor for Overlay (applied once by caller after hover test)
     g_currentCursor = ::LoadCursor(NULL, IDC_ARROW);
-    ::SetCursor(g_currentCursor);
 
     // Sidebar & Close button cursor hit testing
     float sidebarW = SIDEBAR_WIDTH * m_uiScale;

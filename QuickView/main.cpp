@@ -5999,7 +5999,7 @@ void LoadConfig() {
         { L"Controls", L"GalleryTriggerAreaHeight",   &AppConfig::GalleryTriggerAreaHeight,   L"20.0",  5.0f,  100.0f },
         { L"Controls", L"GalleryDwellTime",           &AppConfig::GalleryDwellTime,           L"0.18",  0.05f, 2.00f },
         { L"Controls", L"GalleryExitDelay",           &AppConfig::GalleryExitDelay,           L"0.80",  0.10f, 3.00f },
-        { L"Controls", L"LoupeSizeRatio",             &AppConfig::LoupeSizeRatio,             L"0.25",  0.1f,  0.5f },
+        { L"Controls", L"LoupeSizeRatio",             &AppConfig::LoupeSizeRatio,             L"0.25",  0.1f,  0.9f },
         { L"Controls", L"LoupeZoom",                  &AppConfig::LoupeZoom,                  L"1.0",   1.0f,  8.0f },
         { L"Image",    L"HdrSplineKnee",              &AppConfig::HdrSplineKnee,              L"0.0",   1.0f,  0.0f },
         { L"Image",    L"HdrPeakNitsOverride",        &AppConfig::HdrPeakNitsOverride,        L"0.0",   1.0f,  0.0f },
@@ -14026,8 +14026,7 @@ case WM_DESTROY: {
      // Mouse Interaction
      case WM_MOUSEMOVE: {
         if (g_favFloatDragging) { g_config.FavFloatX = (float)(short)LOWORD(lParam); g_config.FavFloatY = (float)(short)HIWORD(lParam); RequestRepaint(PaintLayer::Static); return 0; }
-          g_currentCursor = LoadCursor(nullptr, g_gallery.IsAutoScrolling() ? IDC_SIZENS : IDC_ARROW);
-          if (g_gallery.IsAutoScrolling()) SetCursor(g_currentCursor);
+          if (g_gallery.IsAutoScrolling()) { g_currentCursor = LoadCursor(nullptr, IDC_SIZENS); SetCursor(g_currentCursor); }
           POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
           if (g_cropState.IsActive) {
                auto hitCapsule = [pt](const D2D1_RECT_F& r) {
@@ -16719,7 +16718,7 @@ SKIP_EDGE_NAV:;
                 }
             } else {
                 const float before = g_config.LoupeSizeRatio;
-                g_config.LoupeSizeRatio = std::clamp(g_config.LoupeSizeRatio + wheelDelta * 0.02f, 0.1f, 0.5f);
+                g_config.LoupeSizeRatio = std::clamp(g_config.LoupeSizeRatio + wheelDelta * 0.02f, 0.1f, 0.9f);
                 if (g_config.LoupeSizeRatio != before) {
                     loupe.sizeChanged = true;
                     RequestRepaint(PaintLayer::Dynamic);

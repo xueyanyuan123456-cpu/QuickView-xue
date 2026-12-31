@@ -1006,7 +1006,7 @@ void UIRenderer::DrawLoupe(ID2D1DeviceContext* dc, HWND hwnd) {
     const float cursorY = (float)app.Loupe.cursorClient.y;
 
     const float uiScale = (m_uiScale > 0.0f) ? m_uiScale : 1.0f;
-    const float loupeRatio = std::clamp(g_config.LoupeSizeRatio, 0.1f, 0.5f);
+    const float loupeRatio = std::clamp(g_config.LoupeSizeRatio, 0.1f, 0.9f);
     const float loupeZoom = std::clamp(g_config.LoupeZoom, 1.0f, 8.0f);
 
     // Oriented (display) size: EXIF 5-8 swap width/height.

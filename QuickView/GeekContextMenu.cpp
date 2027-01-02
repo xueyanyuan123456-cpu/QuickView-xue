@@ -97,13 +97,14 @@ GeekContextMenu::~GeekContextMenu() {
 // Window Class Registration
 // ============================================================
 static bool LiquidMenusEnabled() {
-    return g_config.EnableGeekGlass && g_config.GlassLiquid;
+    return true; // xue51 unified self-drawn liquid glass
 }
 
 // x/y is the menu's top-left. Grabs the screen behind the enlarged window (memory only).
 void GeekContextMenu::PrepareLiquid(int x, int y, SIZE size) {
     if (!LiquidMenusEnabled()) return;
     const int pad = static_cast<int>(48.0f * m_scale);
+    m_pad = pad;
     const int w = size.cx + 2 * pad, h = size.cy + 2 * pad;
     BITMAPINFO bi = {};
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -261,19 +262,19 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
 
     // Prime first frame before the window is visible to avoid a transparent flash.
     menu->m_animT = g_config.GlassUIAnimations ? 0.0f : 1.0f;
-    menu->m_animating = g_config.GlassUIAnimations;
+    menu->m_animating = false; menu->m_animT = 1.0f;
     if (menu->m_animating) menu->m_animStart = std::chrono::steady_clock::now();
     menu->RenderAndUI();
 
     ShowWindow(menu->m_hwnd, SW_SHOW);
     menu->RenderAndUI(); // retry first frame in case surface was stale
     SetForegroundWindow(menu->m_hwnd);
-    menu->m_hasBackdrop = !menu->m_pad && menu->ApplyBackdrop();
+    menu->m_hasBackdrop = false;
     menu->ArmDismissGrace();
 
     SetCapture(menu->m_hwnd);
     SetTimer(menu->m_hwnd, TIMER_FOCUS, 100, nullptr);
-    if (menu->m_animating) SetTimer(menu->m_hwnd, TIMER_ANIM, menu->m_pad ? 10 : 16, nullptr);
+    menu->StartNativeAnimation();
 
     s_root = std::move(menu);
 }
@@ -335,7 +336,7 @@ void GeekContextMenu::ShowSubmenuPopup(HWND parent, int sx, int sy,
     sub->ApplyWindowRegion();
 
     sub->m_animT = g_config.GlassUIAnimations ? 0.0f : 1.0f;
-    sub->m_animating = g_config.GlassUIAnimations;
+    sub->m_animating = false; sub->m_animT = 1.0f;
     if (sub->m_animating) sub->m_animStart = std::chrono::steady_clock::now();
     sub->RenderAndUI();
 
@@ -346,8 +347,8 @@ void GeekContextMenu::ShowSubmenuPopup(HWND parent, int sx, int sy,
 
     ShowWindow(rawSub->m_hwnd, SW_SHOW);
     SetForegroundWindow(rawSub->m_hwnd);
-    rawSub->m_hasBackdrop = !rawSub->m_pad && rawSub->ApplyBackdrop();
-    if (rawSub->m_animating) SetTimer(rawSub->m_hwnd, TIMER_ANIM, rawSub->m_pad ? 10 : 16, nullptr);
+    rawSub->m_hasBackdrop = false;
+    rawSub->StartNativeAnimation();
 }
 
 void GeekContextMenu::DismissAll(UINT cmdId) {
@@ -655,8 +656,7 @@ void GeekContextMenu::CreateResources() {
     m_d2dContext->CreateSolidColorBrush(accentClr, &m_accentBrush);
     m_d2dContext->CreateSolidColorBrush(textClr, &m_textBrush);
 
-    D2D1_COLOR_F hoverClr = tp.accentFill;
-    hoverClr.a = L ? 0.12f : 0.15f;
+    D2D1_COLOR_F hoverClr = L ? D2D1::ColorF(1,1,1,0.35f) : D2D1::ColorF(1,1,1,0.16f);
     m_d2dContext->CreateSolidColorBrush(hoverClr, &m_hoverBrush);
 
     m_d2dContext->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, L ? 0.50f : 0.12f), &m_bevelLightBrush);
@@ -898,6 +898,8 @@ void GeekContextMenu::RenderItem(const GeekMenuItem& item, int index) {
         D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(hr, 5, 5);
         if (item.isDanger)
             m_d2dContext->FillRoundedRectangle(rr, m_dangerBrush.Get());
+        if (!item.isDanger && m_capsuleBorderBrush)
+            m_d2dContext->DrawRoundedRectangle(rr, m_capsuleBorderBrush.Get(), 0.8f);
         else
             m_d2dContext->FillRoundedRectangle(rr, m_hoverBrush.Get());
     }
@@ -1163,10 +1165,28 @@ void GeekContextMenu::StartAnimation() {
         RenderAndUI();
         return;
     }
-    m_animating = true;
-    m_animT = 0.0f;
-    m_animStart = std::chrono::steady_clock::now();
-    SetTimer(m_hwnd, TIMER_ANIM, 16, nullptr);
+    m_animating = false; m_animT = 1.0f; RenderAndUI(); StartNativeAnimation();
+}
+
+void GeekContextMenu::StartNativeAnimation() {
+    if (!g_config.GlassUIAnimations || !m_dcompVisual || !m_dcompDevice) return;
+    ComPtr<IDCompositionVisual3> v3;
+    if (FAILED(m_dcompVisual.As(&v3))) return;
+    auto makeAnim = [this](float from, float to) {
+        ComPtr<IDCompositionAnimation> a;
+        if (FAILED(m_dcompDevice->CreateAnimation(&a))) return a;
+        a->AddCubic(0.0, from, (to - from) * 3.0f, -3.0f * (to - from), (to - from));
+        a->End(0.28, to);
+        return a;
+    };
+    RECT rc{}; GetClientRect(m_hwnd, &rc);
+    v3->SetCenterPointX((rc.right - rc.left) / 2.0f);
+    v3->SetCenterPointY(0.0f);
+    if (auto a = makeAnim(0.92f, 1.0f)) { v3->SetScaleX(a.Get()); }
+    if (auto a = makeAnim(0.92f, 1.0f)) { v3->SetScaleY(a.Get()); }
+    if (auto a = makeAnim(0.0f, 1.0f)) { v3->SetOpacity(a.Get()); }
+    if (auto a = makeAnim(10.0f, 0.0f)) { m_dcompVisual->SetOffsetY(a.Get()); }
+    m_dcompDevice->Commit();
 }
 
 void GeekContextMenu::TickAnimation() {

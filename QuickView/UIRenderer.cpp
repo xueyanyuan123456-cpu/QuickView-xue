@@ -869,7 +869,7 @@ bool UIRenderer::DrawLiquidFavorite(ID2D1DeviceContext* dc, float cx, float cy, 
         shape.srcRadius = dr;
         shape.neck = r * 0.45f;
     }
-    shape.tint = fav ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.55f) : D2D1::ColorF(0.1f, 0.1f, 0.12f, 0.25f);
+    shape.tint = fav ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.18f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.08f);
     shape.refraction = g_config.GlassRefraction; shape.dispersion = g_config.GlassDispersion;
     shape.lens = r * 0.6f; shape.vibrancy = g_config.GlassVibrancy;
     shape.rim = g_config.GlassRimLight; shape.blur = 3.0f;
@@ -970,9 +970,10 @@ void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
         bool fav = QuickView::Favorites::Contains(GetPaneContext(PaneSlot::Primary).path);
         extern float g_favPendX,g_favPendY,g_favPendSz; extern bool g_favPendFav,g_favPendAnim,g_favPendShow; extern D2D1_COLOR_F g_favPendAccent;
         g_favPendX=cx; g_favPendY=cy; g_favPendSz=sz; g_favPendFav=fav; g_favPendAnim=g_favAnimate; g_favPendAccent=themePal.accentFill; g_favPendShow=true;
-        if (g_config.EnableGeekGlass && g_config.GlassLiquid && m_bgCommandList &&
-            DrawLiquidFavorite(dc, cx, cy, sz, fav, g_favAnimate, themePal.accentFill)) {
-            g_favPendShow = false; // replaces the flat compositor button
+        // xue51: favorite is always transparent liquid glass, no flat fallback.
+        if (m_bgCommandList) {
+            DrawLiquidFavorite(dc, cx, cy, sz, fav, g_favAnimate, themePal.accentFill);
+            g_favPendShow = false;
         }
         g_favAnimate = false;
     } else { extern bool g_favPendShow; g_favPendShow=false; }

@@ -223,6 +223,7 @@ private:
     // Animation
     void StartAnimation();
     void TickAnimation();
+    void StartNativeAnimation();
 
     // --- Data ---
     std::vector<ActionButton> m_actions;

@@ -82,6 +82,7 @@ public:
     // panX/Y: Screen Space Panning Offsets
     HRESULT UpdateTransformMatrix(VisualState vs, float winW, float winH, float zoom, float panX, float panY);
     void AnimateSlide(float fromOffset);
+    void HideFavButton();
     void SetFavButton(float cx, float cy, float size, bool favorited, bool animate, D2D1_COLOR_F accent);
     void HideFavButton();
     
@@ -271,7 +272,9 @@ private:
     ComPtr<IDCompositionVisual3> m_favYellowVisual;
     ComPtr<IDCompositionSurface> m_favSurface;
     ComPtr<IDCompositionSurface> m_favYellowSurface;
-    ComPtr<IDCompositionScaleTransform> m_favScale;
+    ComPtr<IDCompositionVisual3> m_favRingVisual;
+    ComPtr<IDCompositionSurface> m_favRingSurface;
+    ComPtr<IDCompositionScaleTransform> m_favScales[3];
     float m_favSize = 0; DWORD m_favAnimEndTick = 0;
     D2D1_COLOR_F m_favAccent{};
     

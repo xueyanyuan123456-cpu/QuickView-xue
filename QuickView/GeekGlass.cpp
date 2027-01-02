@@ -339,7 +339,7 @@ void GeekGlassEngine::DrawGeekGlassPanel(ID2D1RenderTarget* pRT, const GeekGlass
         float dpiX, dpiY;
         pRT->GetDpi(&dpiX, &dpiY);
         float effectiveSigma = config.blurStandardDeviation * (dpiX / 96.0f);
-        float downscale = 0.25f; 
+        float downscale = (g_config.GlassLiquid && m_liquidEffect) ? 1.0f : 0.25f; 
         
         // --- Stability Optimization: Input Padding ---
         // We slightly expand the sampling area to prevent unblurred background 

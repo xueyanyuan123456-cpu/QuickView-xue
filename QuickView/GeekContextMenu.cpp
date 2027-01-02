@@ -83,6 +83,7 @@ bool GeekContextMenu::s_classRegistered = false;
 // Constructor / Destructor
 // ============================================================
 GeekContextMenu::~GeekContextMenu() {
+    StopFrames();
     CloseSubmenu();
     if (m_hwnd) {
         KillTimer(m_hwnd, TIMER_ANIM);
@@ -96,6 +97,78 @@ GeekContextMenu::~GeekContextMenu() {
 // ============================================================
 // Window Class Registration
 // ============================================================
+void GeekContextMenu::StartFrames() {
+    if (m_frameRun.load()) return;
+    StopFrames();
+    m_framePending = false;
+    m_frameRun = true;
+    const HWND hwnd = m_hwnd;
+    m_frameThread = std::thread([this, hwnd] {
+        while (m_frameRun.load()) {
+            if (FAILED(DwmFlush())) Sleep(8);
+            if (m_frameRun.load() && !m_framePending.exchange(true)) PostMessageW(hwnd, WM_APP + 101, 0, 0);
+        }
+    });
+}
+
+void GeekContextMenu::StopFrames() {
+    m_frameRun = false;
+    if (m_frameThread.joinable()) m_frameThread.join();
+}
+
+// Same material as the menu, gliding to the hovered row (GlassView-Player).
+void GeekContextMenu::DrawHoverGlass(float dipPad) {
+    D2D1_RECT_F target{};
+    bool on = false;
+    if (m_hoverItem >= 0 && m_hoverItem < static_cast<int>(m_items.size()) && m_items[m_hoverItem].isEnabled) {
+        const D2D1_RECT_F r = m_items[m_hoverItem].hitRect;
+        const float dy = m_bodyStartY - m_scrollOffset;
+        target = D2D1::RectF(r.left + MENU_PAD, r.top + 1 + dy, r.right - MENU_PAD, r.bottom - 1 + dy);
+        on = true;
+    } else if (m_hoverAction >= 0 && m_hoverAction < static_cast<int>(m_actions.size()) && m_actions[m_hoverAction].isEnabled) {
+        target = m_actions[m_hoverAction].hitRect;
+        on = true;
+    }
+    const ULONGLONG now = GetTickCount64();
+    const float p = g_config.GlassUIAnimations ? std::clamp((now - m_hlStart) / 160.0f, 0.0f, 1.0f) : 1.0f;
+    const float e = 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);
+    auto mix = [e](float a, float b) { return a + (b - a) * e; };
+    const D2D1_RECT_F cur = D2D1::RectF(mix(m_hlFrom.left, m_hlTo.left), mix(m_hlFrom.top, m_hlTo.top),
+                                        mix(m_hlFrom.right, m_hlTo.right), mix(m_hlFrom.bottom, m_hlTo.bottom));
+    const float alpha = mix(m_hlAlphaFrom, m_hlAlphaTo);
+    const bool moved = on && (target.left != m_hlTo.left || target.top != m_hlTo.top ||
+                              target.right != m_hlTo.right || target.bottom != m_hlTo.bottom);
+    if (moved || (on ? 1.0f : 0.0f) != m_hlAlphaTo) {
+        m_hlFrom = alpha <= 0.01f ? target : cur;
+        if (on) m_hlTo = target; else m_hlFrom = m_hlTo = cur;
+        m_hlAlphaFrom = alpha;
+        m_hlAlphaTo = on ? 1.0f : 0.0f;
+        m_hlStart = now;
+        if (g_config.GlassUIAnimations) StartFrames();
+    }
+    const float a = mix(m_hlAlphaFrom, m_hlAlphaTo);
+    if (a <= 0.01f || !m_backdrop) return;
+
+    const D2D1_RECT_F at = D2D1::RectF(cur.left + dipPad, cur.top + dipPad, cur.right + dipPad, cur.bottom + dipPad);
+    QuickView::UI::GeekGlass::LiquidShape s;
+    s.rect = at; s.radius = 10.0f;
+    const float k = g_config.GlassSurfaceAlpha();
+    s.tint = m_isLight ? D2D1::ColorF(0.96f, 0.96f, 0.98f, k) : D2D1::ColorF(0.09f, 0.09f, 0.11f, k);
+    s.opacity = a; s.refraction = g_config.GlassRefraction; s.dispersion = g_config.GlassDispersion;
+    s.lens = (std::min)(g_config.GlassLensWidth, (at.bottom - at.top) * 0.5f);
+    s.vibrancy = g_config.GlassVibrancy; s.rim = g_config.GlassRimLight; s.blur = g_config.GlassBlurSigma;
+    m_hoverPainter.Draw(m_d2dContext.Get(), m_backdrop.Get(), D2D1::Matrix3x2F::Identity(), s);
+
+    ComPtr<ID2D1SolidColorBrush> white;
+    m_d2dContext->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1), &white);
+    if (!white) return;
+    const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(D2D1::RectF(at.left + 0.6f, at.top + 0.6f, at.right - 0.6f, at.bottom - 0.6f), 9.4f, 9.4f);
+    white->SetOpacity((m_isLight ? 0.25f : 0.04f) * a);
+    m_d2dContext->FillRoundedRectangle(rr, white.Get());
+    white->SetOpacity(0.55f * a);
+    m_d2dContext->DrawRoundedRectangle(rr, white.Get(), 1.2f);
+}
+
 static bool LiquidMenusEnabled() {
     return true; // xue51 unified self-drawn liquid glass
 }
@@ -274,7 +347,7 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
 
     SetCapture(menu->m_hwnd);
     SetTimer(menu->m_hwnd, TIMER_FOCUS, 100, nullptr);
-    if (menu->m_animating) SetTimer(menu->m_hwnd, TIMER_ANIM, 4, nullptr);
+    if (menu->m_animating) menu->StartFrames();
 
     s_root = std::move(menu);
 }
@@ -348,7 +421,7 @@ void GeekContextMenu::ShowSubmenuPopup(HWND parent, int sx, int sy,
     ShowWindow(rawSub->m_hwnd, SW_SHOW);
     SetForegroundWindow(rawSub->m_hwnd);
     rawSub->m_hasBackdrop = false;
-    if (rawSub->m_animating) SetTimer(rawSub->m_hwnd, TIMER_ANIM, 4, nullptr);
+    if (rawSub->m_animating) rawSub->StartFrames();
 }
 
 void GeekContextMenu::DismissAll(UINT cmdId) {
@@ -467,6 +540,11 @@ LRESULT GeekContextMenu::HandleMsg(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_APP + 99:
         if (!ShouldSuppressDismiss()) DismissAll(0);
+        return 0;
+    case WM_APP + 101:
+        m_framePending = false;
+        if (m_animating) TickAnimation(); else RenderAndUI();
+        if (!m_animating && GetTickCount64() - m_hlStart > 200) StopFrames();
         return 0;
     case WM_TIMER:
         if (wp == TIMER_ANIM) { TickAnimation(); return 0; }
@@ -805,7 +883,7 @@ void GeekContextMenu::RenderActionRow() {
         const auto& btn = m_actions[i];
         D2D1_RECT_F r = btn.hitRect;
 
-        if (i == m_hoverAction && btn.isEnabled) {
+        if (!m_pad && i == m_hoverAction && btn.isEnabled) {
             D2D1_ROUNDED_RECT hr = D2D1::RoundedRect(r, 6, 6);
             if (btn.isDanger)
                 m_d2dContext->FillRoundedRectangle(hr, m_dangerBrush.Get());
@@ -892,7 +970,7 @@ void GeekContextMenu::RenderItem(const GeekMenuItem& item, int index) {
     D2D1_RECT_F r = item.hitRect;
     float rh = r.bottom - r.top;
 
-    if (index == m_hoverItem && item.isEnabled) {
+    if (!m_pad && index == m_hoverItem && item.isEnabled) {
         float inset = MENU_PAD;
         D2D1_RECT_F hr = D2D1::RectF(r.left + inset, r.top + 1, r.right - inset, r.bottom - 1);
         D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(hr, 5, 5);
@@ -1292,10 +1370,10 @@ void GeekContextMenu::RenderAndUI() {
         shape.rect = dip(f.popup); shape.radius = f.popupRadius / m_scale;
         shape.src = dip(f.source); shape.srcRadius = f.sourceRadius / m_scale;
         shape.neck = f.neck / m_scale;
-        const float keep = std::clamp(0.35f + 0.6f * g_config.GlassLiquidTint, 0.0f, 0.95f);
+        const float keep = g_config.GlassSurfaceAlpha();
         shape.tint = m_isLight ? D2D1::ColorF(0.96f, 0.96f, 0.98f, keep) : D2D1::ColorF(0.09f, 0.09f, 0.11f, keep);
         shape.refraction = g_config.GlassRefraction; shape.dispersion = g_config.GlassDispersion;
-        shape.lens = g_config.GlassLensWidth * 0.7f; shape.vibrancy = g_config.GlassVibrancy;
+        shape.lens = g_config.GlassLensWidth; shape.vibrancy = g_config.GlassVibrancy;
         shape.rim = g_config.GlassRimLight; shape.blur = g_config.GlassBlurSigma;
         m_painter.Draw(m_d2dContext.Get(), m_backdrop.Get(), D2D1::Matrix3x2F::Identity(), shape);
 
@@ -1308,6 +1386,12 @@ void GeekContextMenu::RenderAndUI() {
                                    D2D1::Matrix3x2F::Translation(pcx + dipOx, pcy + dipOy));
         m_d2dContext->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr,
             D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), f.opacity), nullptr);
+        if (!m_animating) {
+            m_d2dContext->SetTransform(D2D1::Matrix3x2F::Translation(dipOx, dipOy));
+            DrawHoverGlass(pad / m_scale);
+            m_d2dContext->SetTransform(D2D1::Matrix3x2F::Translation(-menuW / 2, -menuH / 2) *
+                                       D2D1::Matrix3x2F::Translation(pcx + dipOx, pcy + dipOy));
+        }
         RenderCapsule();
         RenderActionRow();
         RenderItems();

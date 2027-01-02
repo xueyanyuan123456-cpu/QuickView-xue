@@ -2840,10 +2840,12 @@ void SettingsOverlay::BuildVisualsTab(SettingsTab& tabVisuals) {
     
     if (g_config.CanvasColor == 4) {
         // Effects mode: Show sub-segment for selecting effect (Mica, Mica Alt, Acrylic)
-        SettingsItem itemCanvasEffectStyle = { AppStrings::g.Settings_Label_CanvasEffectStyle, OptionType::Segment, nullptr, nullptr, BindEnum(&g_config.CanvasEffectStyle), nullptr, 0, 0, {L"Mica", L"Mica Alt", L"Acrylic"} };
+        SettingsItem itemCanvasEffectStyle = { AppStrings::g.Settings_Label_CanvasEffectStyle, OptionType::Segment, nullptr, nullptr, BindEnum(&g_config.CanvasEffectStyle), nullptr, 0, 0, {L"Mica", L"Mica Alt", L"Acrylic", QvTr(L"Clear Glass", L"\u900f\u660e\u73bb\u7483", L"\u900f\u660e\u73bb\u7483")} };
         itemCanvasEffectStyle.tooltipText = AppStrings::g.Settings_Tooltip_BackdropEffectsTip;
         itemCanvasEffectStyle.onChange = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) {
             ApplyWindowTheme(overlay->m_hwnd);
+            InvalidateRect(overlay->m_hwnd, nullptr, FALSE);
+            PostMessage(overlay->m_hwnd, WM_SIZE, IsZoomed(overlay->m_hwnd) ? SIZE_MAXIMIZED : SIZE_RESTORED, 0);
         };
         tabVisuals.items.push_back(std::move(itemCanvasEffectStyle));
         // ShowGrid toggle for overlaying grid on backdrop effects

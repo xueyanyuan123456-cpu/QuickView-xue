@@ -15,6 +15,8 @@
 #include "GeekGlass.h"
 #include "LiquidGlassEffect.h"
 #include "LiquidMotion.h"
+#include <atomic>
+#include <thread>
 #include <d2d1_1.h>
 #include <dwrite.h>
 #include <dwmapi.h>
@@ -308,6 +310,19 @@ private:
     bool UploadSnapshot();
     RECT MenuRect() const;
     POINT ToMenu(POINT screenPt) const;
+
+    // Frames follow the display refresh (DwmFlush); WM_TIMER is ~15 ms coarse.
+    std::thread m_frameThread;
+    std::atomic<bool> m_frameRun{ false }, m_framePending{ false };
+    void StartFrames();
+    void StopFrames();
+
+    // Gliding glass hover frame.
+    QuickView::UI::GeekGlass::LiquidPainter m_hoverPainter;
+    D2D1_RECT_F m_hlFrom{}, m_hlTo{};
+    float m_hlAlphaFrom = 0, m_hlAlphaTo = 0;
+    ULONGLONG m_hlStart = 0;
+    void DrawHoverGlass(float dipPad);
 
     // --- Static ---
     static std::unique_ptr<GeekContextMenu> s_root;

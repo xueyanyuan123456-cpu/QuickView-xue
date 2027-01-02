@@ -1145,6 +1145,10 @@ struct AppConfig {
     float GlassRimLight = 0.75f;           // 0..1
     float GlassLiquidTint = 0.25f;         // Share of tint/filler kept over the lens (0..1)
     float GlassFill(float alpha) const { return (GlassLiquid && EnableGeekGlass) ? alpha * GlassLiquidTint : alpha; }
+    // One material for every free-standing glass surface (menu, hover frame, favorite).
+    float GlassSurfaceAlpha() const {
+        return 1.0f - (1.0f - GlassFill(GlassTintAlpha)) * (1.0f - GlassFill(GlassModalsOpacity / 100.0f));
+    }
 
     // --- Backup for Glass Toggling ---
     float GlassBlurSigmaBackup = 3.0f;

@@ -5043,6 +5043,11 @@ void ApplyWindowTheme(HWND hwnd) {
     }
 
     SyncWindowDwmFrameAttributes(hwnd);
+    if (!IsOverlayModeActive()) {
+        const bool clearGlass = g_config.CanvasColor == 4 && g_config.CanvasEffectStyle == 3;
+        MARGINS canvasMargins = { 0, 0, 0, clearGlass ? 0 : 1 };
+        DwmExtendFrameIntoClientArea(hwnd, &canvasMargins);
+    }
 
     if (const auto setPreferredAppMode = LoadSetPreferredAppMode()) {
         setPreferredAppMode(useLightTheme ? PreferredAppMode::ForceLight : PreferredAppMode::ForceDark);
@@ -8210,6 +8215,10 @@ static D2D1_COLOR_F ResolveCanvasColor() {
         case 2: return D2D1::ColorF(0.18f, 0.18f, 0.18f); // Grid
         case 3: return D2D1::ColorF(g_config.CanvasCustomR, g_config.CanvasCustomG, g_config.CanvasCustomB);
         case 4: 
+            if (g_config.CanvasEffectStyle == 3) {
+                // Clear glass: desktop and other apps show through, with a faint tint.
+                return D2D1::ColorF(0.09f, 0.09f, 0.11f, 0.5f * g_config.GlassFill(g_config.GlassTintAlpha));
+            }
             if (!SystemInfo::IsWindows11OrGreater()) {
                 return D2D1::ColorF(0.18f, 0.18f, 0.18f); // Windows 10 fallback to standard dark background
             }

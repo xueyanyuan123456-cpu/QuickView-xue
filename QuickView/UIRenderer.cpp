@@ -774,10 +774,10 @@ bool UIRenderer::RenderAll(HWND hwnd, float deltaTime) {
             m_compEngine->EndLayerUpdate(UILayer::Static);
             { extern float g_favPendX,g_favPendY,g_favPendSz; extern bool g_favPendFav,g_favPendAnim,g_favPendShow; extern D2D1_COLOR_F g_favPendAccent;
               if (g_favPendShow) m_compEngine->SetFavButton(g_favPendX,g_favPendY,g_favPendSz,g_favPendFav,g_favPendAnim,g_favPendAccent);
+              else m_compEngine->HideFavButton();
               else m_compEngine->HideFavButton(); }
             m_isStaticDirty = false;
             rendered = true;
-            if (m_favAnimating) { extern void RequestRepaint(QuickView::PaintLayer layer); RequestRepaint(QuickView::PaintLayer::Static); }
         }
     }
     
@@ -848,59 +848,51 @@ bool UIRenderer::RenderAll(HWND hwnd, float deltaTime) {
 // Static Layer: Toolbar, Window Controls, Info Panel, Settings
 // ============================================================================
 
-// Glass bead with a star. On toggle it squashes, throws a droplet joined by a
-// liquid neck, takes it back, and the star spins into its new colour.
-bool UIRenderer::DrawLiquidFavorite(ID2D1DeviceContext* dc, float cx, float cy, float size, bool fav, bool start, D2D1_COLOR_F accent) {
+// Clear glass disc (GlassView-Player). The star and ring are compositor visuals.
+void UIRenderer::DrawLiquidFavorite(ID2D1DeviceContext* dc, float cx, float cy, float size) {
     using namespace QuickView::UI::GeekGlass;
-    if (start) { m_favStart = GetTickCount64(); }
-    const float t = m_favStart ? (GetTickCount64() - m_favStart) / 1000.0f : 10.0f;
-    m_favAnimating = t < 0.8f;
-    const float r = size * 0.5f;
-    const float wobble = m_favAnimating ? std::exp(-6.0f * t) * std::sin(22.0f * t) : 0.0f;
-    const float rx = r * (1.0f + 0.22f * wobble), ry = r * (1.0f - 0.22f * wobble);
-    const float flight = std::sin(3.14159265f * (std::min)(t / 0.55f, 1.0f));
-
+    const float r = size * 0.5f - 1.0f;
+    const bool light = IsLightThemeActive();
+    const float k = g_config.GlassSurfaceAlpha();
+    const D2D1_COLOR_F tint = light ? D2D1::ColorF(0.96f, 0.96f, 0.98f, k) : D2D1::ColorF(0.09f, 0.09f, 0.11f, k);
     LiquidShape shape;
-    shape.rect = D2D1::RectF(cx - rx, cy - ry, cx + rx, cy + ry);
-    shape.radius = (std::min)(rx, ry);
-    if (m_favAnimating && t < 0.55f) {
-        const float dr = r * 0.34f * flight, dy = cy - r * (0.6f + 1.05f * flight);
-        shape.src = D2D1::RectF(cx - dr, dy - dr, cx + dr, dy + dr);
-        shape.srcRadius = dr;
-        shape.neck = r * 0.45f;
-    }
-    shape.tint = fav ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.18f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.08f);
+    shape.rect = D2D1::RectF(cx - r, cy - r, cx + r, cy + r);
+    shape.radius = r;
+    shape.tint = tint;
     shape.refraction = g_config.GlassRefraction; shape.dispersion = g_config.GlassDispersion;
-    shape.lens = r * 0.6f; shape.vibrancy = g_config.GlassVibrancy;
-    shape.rim = g_config.GlassRimLight; shape.blur = 3.0f;
+    shape.lens = (std::min)(g_config.GlassLensWidth, r); shape.vibrancy = g_config.GlassVibrancy;
+    shape.rim = g_config.GlassRimLight; shape.blur = g_config.GlassBlurSigma;
     const auto place = m_compEngine ? m_compEngine->GetScreenTransform() : D2D1::Matrix3x2F::Identity();
-    if (!m_favPainter.Draw(dc, m_bgCommandList.Get(), place, shape)) return false;
-
-    const float pop = SpringStep(t, 0.4f, 0.45f);
-    const float starR = r * 0.52f * (0.35f + 0.65f * pop);
-    const float turn = (1.0f - pop) * -1.2566f;
-    ComPtr<ID2D1Factory> factory;
-    dc->GetFactory(&factory);
-    ComPtr<ID2D1PathGeometry> geo;
-    ComPtr<ID2D1GeometrySink> sink;
-    if (FAILED(factory->CreatePathGeometry(&geo)) || FAILED(geo->Open(&sink))) return true;
-    for (int i = 0; i < 10; ++i) {
-        const float a = -1.5707963f + turn + i * 0.6283185f, rad = (i % 2 == 0) ? starR : starR * 0.44f;
-        const D2D1_POINT_2F pt = D2D1::Point2F(cx + std::cos(a) * rad, cy + std::sin(a) * rad);
-        if (i == 0) sink->BeginFigure(pt, D2D1_FIGURE_BEGIN_FILLED); else sink->AddLine(pt);
-    }
-    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-    sink->Close();
-    const float mix = std::clamp(t / 0.25f, 0.0f, 1.0f), gold = fav ? mix : 1.0f - mix;
-    ComPtr<ID2D1SolidColorBrush> fill, edge;
-    dc->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f - 0.16f * gold, 1.0f - gold), &fill);
-    dc->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.3f), &edge);
-    if (edge) dc->DrawGeometry(geo.Get(), edge.Get(), 1.5f);
-    if (fill) dc->FillGeometry(geo.Get(), fill.Get());
-    return true;
+    if (m_bgCommandList && g_config.EnableGeekGlass && m_favPainter.Draw(dc, m_bgCommandList.Get(), place, shape)) return;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    dc->CreateSolidColorBrush(tint, &brush);
+    if (!brush) return;
+    dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), brush.Get());
+    brush->SetColor(D2D1::ColorF(1, 1, 1, 0.5f));
+    dc->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), brush.Get(), 1.2f);
 }
 
 void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
+    // Clear-glass canvas: a lit reflection along the window edge.
+    if (g_config.CanvasColor == 4 && g_config.CanvasEffectStyle == 3 && g_config.GlassRimLight > 0.005f) {
+        const D2D1_GRADIENT_STOP stops[4] = {
+            { 0.00f, D2D1::ColorF(1, 1, 1, 0.90f) }, { 0.35f, D2D1::ColorF(1, 1, 1, 0.15f) },
+            { 0.70f, D2D1::ColorF(1, 1, 1, 0.10f) }, { 1.00f, D2D1::ColorF(1, 1, 1, 0.60f) } };
+        ComPtr<ID2D1GradientStopCollection> collection;
+        ComPtr<ID2D1LinearGradientBrush> rim;
+        if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 4, &collection)) &&
+            SUCCEEDED(dc->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
+                D2D1::Point2F(0, 0), D2D1::Point2F((float)m_width, (float)m_height)), collection.Get(), &rim))) {
+            const float radius = IsZoomed(hwnd) ? 0.0f : 8.0f * m_uiScale;
+            // Soft inner glow, then the bright edge line.
+            const float widths[4] = { 14.0f, 8.0f, 4.0f, 1.4f }, strength[4] = { 0.07f, 0.10f, 0.18f, 1.0f };
+            for (int i = 0; i < 4; ++i) {
+                const float inset = widths[i] * 0.5f;
+                rim->SetOpacity(strength[i] * g_config.GlassRimLight);
+                dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(inset, inset, m_width - inset, m_height - inset), radius, radius), rim.Get(), widths[i]);
+            }
+        }
+    }
     // Create brushes (each layer has a separate context and needs separate creation)
     // [Fix] Clear surface before drawing to prevent "ghosting" of previous state (e.g. pinned vs unpinned background)
     dc->Clear(D2D1::ColorF(0, 0, 0, 0));
@@ -970,11 +962,7 @@ void UIRenderer::RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd) {
         bool fav = QuickView::Favorites::Contains(GetPaneContext(PaneSlot::Primary).path);
         extern float g_favPendX,g_favPendY,g_favPendSz; extern bool g_favPendFav,g_favPendAnim,g_favPendShow; extern D2D1_COLOR_F g_favPendAccent;
         g_favPendX=cx; g_favPendY=cy; g_favPendSz=sz; g_favPendFav=fav; g_favPendAnim=g_favAnimate; g_favPendAccent=themePal.accentFill; g_favPendShow=true;
-        // xue51: favorite is always transparent liquid glass, no flat fallback.
-        if (m_bgCommandList) {
-            DrawLiquidFavorite(dc, cx, cy, sz, fav, g_favAnimate, themePal.accentFill);
-            g_favPendShow = false;
-        }
+        DrawLiquidFavorite(dc, cx, cy, sz);
         g_favAnimate = false;
     } else { extern bool g_favPendShow; g_favPendShow=false; }
 

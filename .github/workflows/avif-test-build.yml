@@ -38,7 +38,14 @@ jobs:
           path: vcpkg-archives
           key: vcpkg-x64-${{ hashFiles('vcpkg.json', 'custom-ports/**', 'custom-triplet/**') }}
       - name: Build
-        run: cmake --build --preset Release-LTO
+        shell: pwsh
+        run: |
+          cmake --build --preset Release-LTO 2>&1 | Tee-Object build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Select-String -Path build.log -Pattern 'error [A-Z]+\d+|: error|fatal error' | Select-Object -First 10 | ForEach-Object { Write-Host "::error::$($_.Line)" }
+          }
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: QuickView-x64-${{ env.QV_INSTANCE }}

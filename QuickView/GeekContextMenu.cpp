@@ -1296,7 +1296,7 @@ void GeekContextMenu::RenderAndUI() {
         shape.tint = m_isLight ? D2D1::ColorF(0.96f, 0.96f, 0.98f, keep) : D2D1::ColorF(0.09f, 0.09f, 0.11f, keep);
         shape.refraction = g_config.GlassRefraction; shape.dispersion = g_config.GlassDispersion;
         shape.lens = g_config.GlassLensWidth * 0.7f; shape.vibrancy = g_config.GlassVibrancy;
-        shape.rim = g_config.GlassRimLight; shape.blur = 8.0f;
+        shape.rim = g_config.GlassRimLight; shape.blur = g_config.GlassBlurSigma;
         m_painter.Draw(m_d2dContext.Get(), m_backdrop.Get(), D2D1::Matrix3x2F::Identity(), shape);
 
         // Content rides the popup: uniform scale (text never stretches), fading in.

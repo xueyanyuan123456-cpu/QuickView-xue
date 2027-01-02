@@ -1180,10 +1180,14 @@ void GeekContextMenu::StartNativeAnimation() {
         return a;
     };
     RECT rc{}; GetClientRect(m_hwnd, &rc);
-    v3->SetCenterPointX((rc.right - rc.left) / 2.0f);
-    v3->SetCenterPointY(0.0f);
-    if (auto a = makeAnim(0.92f, 1.0f)) { v3->SetScaleX(a.Get()); }
-    if (auto a = makeAnim(0.92f, 1.0f)) { v3->SetScaleY(a.Get()); }
+    ComPtr<IDCompositionScaleTransform> scale;
+    if (SUCCEEDED(m_dcompDevice->CreateScaleTransform(&scale)) && scale) {
+        scale->SetCenterX((rc.right - rc.left) / 2.0f);
+        scale->SetCenterY(0.0f);
+        if (auto a = makeAnim(0.92f, 1.0f)) scale->SetScaleX(a.Get());
+        if (auto a = makeAnim(0.92f, 1.0f)) scale->SetScaleY(a.Get());
+        m_dcompVisual->SetTransform(scale.Get());
+    }
     if (auto a = makeAnim(0.0f, 1.0f)) { v3->SetOpacity(a.Get()); }
     if (auto a = makeAnim(10.0f, 0.0f)) { m_dcompVisual->SetOffsetY(a.Get()); }
     m_dcompDevice->Commit();

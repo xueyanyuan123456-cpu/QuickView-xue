@@ -262,7 +262,7 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
 
     // Prime first frame before the window is visible to avoid a transparent flash.
     menu->m_animT = g_config.GlassUIAnimations ? 0.0f : 1.0f;
-    menu->m_animating = false; menu->m_animT = 1.0f;
+    menu->m_animating = g_config.GlassUIAnimations;
     if (menu->m_animating) menu->m_animStart = std::chrono::steady_clock::now();
     menu->RenderAndUI();
 
@@ -274,7 +274,7 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
 
     SetCapture(menu->m_hwnd);
     SetTimer(menu->m_hwnd, TIMER_FOCUS, 100, nullptr);
-    menu->StartNativeAnimation();
+    if (menu->m_animating) SetTimer(menu->m_hwnd, TIMER_ANIM, menu->m_pad ? 10 : 16, nullptr);
 
     s_root = std::move(menu);
 }
@@ -336,7 +336,7 @@ void GeekContextMenu::ShowSubmenuPopup(HWND parent, int sx, int sy,
     sub->ApplyWindowRegion();
 
     sub->m_animT = g_config.GlassUIAnimations ? 0.0f : 1.0f;
-    sub->m_animating = false; sub->m_animT = 1.0f;
+    sub->m_animating = g_config.GlassUIAnimations;
     if (sub->m_animating) sub->m_animStart = std::chrono::steady_clock::now();
     sub->RenderAndUI();
 
@@ -348,7 +348,7 @@ void GeekContextMenu::ShowSubmenuPopup(HWND parent, int sx, int sy,
     ShowWindow(rawSub->m_hwnd, SW_SHOW);
     SetForegroundWindow(rawSub->m_hwnd);
     rawSub->m_hasBackdrop = false;
-    rawSub->StartNativeAnimation();
+    if (rawSub->m_animating) SetTimer(rawSub->m_hwnd, TIMER_ANIM, rawSub->m_pad ? 10 : 16, nullptr);
 }
 
 void GeekContextMenu::DismissAll(UINT cmdId) {

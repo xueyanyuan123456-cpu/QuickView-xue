@@ -274,8 +274,7 @@ private:
     ComPtr<IDCompositionVisual3> m_favRingVisual;
     ComPtr<IDCompositionSurface> m_favRingSurface;
     ComPtr<IDCompositionScaleTransform> m_favScales[3];
-    float m_favSize = 0; DWORD m_favAnimEndTick = 0;
-    D2D1_COLOR_F m_favAccent{};
+    DWORD m_favAnimEndTick = 0;
     
     // D2D Device
     ComPtr<ID2D1Device> m_d2dDevice;

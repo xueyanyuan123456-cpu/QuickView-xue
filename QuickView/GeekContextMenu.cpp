@@ -274,7 +274,7 @@ void GeekContextMenu::ShowMenu(HWND parent, int sx, int sy,
 
     SetCapture(menu->m_hwnd);
     SetTimer(menu->m_hwnd, TIMER_FOCUS, 100, nullptr);
-    if (menu->m_animating) SetTimer(menu->m_hwnd, TIMER_ANIM, menu->m_pad ? 10 : 16, nullptr);
+    if (menu->m_animating) SetTimer(menu->m_hwnd, TIMER_ANIM, 4, nullptr);
 
     s_root = std::move(menu);
 }
@@ -348,7 +348,7 @@ void GeekContextMenu::ShowSubmenuPopup(HWND parent, int sx, int sy,
     ShowWindow(rawSub->m_hwnd, SW_SHOW);
     SetForegroundWindow(rawSub->m_hwnd);
     rawSub->m_hasBackdrop = false;
-    if (rawSub->m_animating) SetTimer(rawSub->m_hwnd, TIMER_ANIM, rawSub->m_pad ? 10 : 16, nullptr);
+    if (rawSub->m_animating) SetTimer(rawSub->m_hwnd, TIMER_ANIM, 4, nullptr);
 }
 
 void GeekContextMenu::DismissAll(UINT cmdId) {

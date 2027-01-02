@@ -2664,7 +2664,7 @@ void SettingsOverlay::BuildThemeTab(SettingsTab& tabTheme) {
     // Auto-switch to Custom lambda (shared by all material sliders)
     
     SettingsItem itemBlur = { AppStrings::g.Settings_Label_BlurSigma, OptionType::Slider, nullptr, &g_config.GlassBlurSigma };
-    itemBlur.minVal = 1.0f;
+    itemBlur.minVal = 0.0f;
     itemBlur.maxVal = 40.0f;
     itemBlur.displayFormat = L"%.0f px";
     itemBlur.onLiveUpdate = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(false); };

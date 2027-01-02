@@ -1573,7 +1573,7 @@ struct AppConfig {
         GlassTintAlpha = (std::max)(0.01f, (std::min)(1.0f, GlassTintAlpha));
         GlassSpecularOpacity = (std::max)(0.0f, (std::min)(0.50f, GlassSpecularOpacity));
         GlassShadowOpacity = (std::max)(0.0f, (std::min)(1.0f, GlassShadowOpacity));
-        GlassBlurSigma = (std::max)(1.0f, (std::min)(40.0f, GlassBlurSigma));
+        GlassBlurSigma = (std::max)(0.0f, (std::min)(40.0f, GlassBlurSigma));
         GlassRefraction = (std::max)(0.0f, (std::min)(1.0f, GlassRefraction));
         GlassDispersion = (std::max)(0.0f, (std::min)(1.0f, GlassDispersion));
         GlassLensWidth = (std::max)(4.0f, (std::min)(64.0f, GlassLensWidth));

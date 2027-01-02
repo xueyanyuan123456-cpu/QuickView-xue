@@ -2,7 +2,7 @@ name: AVIF fix test build (x64)
 
 on:
   push:
-    branches: [avif-fps-fix]
+    branches: [avif-fps-fix, liquid-glass]
 
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     runs-on: windows-2025-vs2026
     timeout-minutes: 350
     env:
-      QV_INSTANCE: xue47
+      QV_INSTANCE: xue48
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-archives
     steps:
       - uses: actions/checkout@v4

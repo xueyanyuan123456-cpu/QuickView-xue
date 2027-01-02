@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "GeekGlass.h"
 #include "EditState.h"
+#include "LiquidGlassEffect.h"
 #include <cmath>
 
 extern AppConfig g_config;
@@ -34,6 +35,9 @@ void GeekGlassEngine::InitializeResources(ID2D1RenderTarget* pRT) {
     pContext->CreateEffect(CLSID_D2D1ColorMatrix, &m_colorMatrixEffect);
     pContext->CreateEffect(CLSID_D2D1Shadow, &m_shadowEffect);
 
+    // Optional: if this fails, panels keep the plain frosted look.
+    if (FAILED(CreateLiquidGlassEffect(pContext.Get(), &m_liquidEffect))) m_liquidEffect.Reset();
+
     if (m_blurEffect) {
         m_blurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
     }
@@ -52,6 +56,8 @@ void GeekGlassEngine::ReleaseResources() {
     m_scaleUpEffect.Reset();
     m_colorMatrixEffect.Reset();
     m_shadowEffect.Reset();
+    m_liquidEffect.Reset();
+    m_rimBrush.Reset();
     m_shadowMask.Reset();
     m_diagonalBrush.Reset();
     m_borderBrush.Reset();
@@ -358,7 +364,8 @@ void GeekGlassEngine::DrawGeekGlassPanel(ID2D1RenderTarget* pRT, const GeekGlass
         m_blurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, effectiveSigma * downscale); // Absolute radius in screen-space
 
         // [Jewelry-grade Saturation Boost]
-        float sat = 1.35f; float r = 0.2126f; float g = 0.7152f; float b = 0.0722f;
+        const bool liquid = g_config.GlassLiquid && m_liquidEffect;
+        float sat = liquid ? 1.0f : 1.35f; // the lens shader applies vibrancy itself float r = 0.2126f; float g = 0.7152f; float b = 0.0722f;
         D2D1_MATRIX_5X4_F satM = D2D1::Matrix5x4F(
             r*(1-sat)+sat, r*(1-sat), r*(1-sat), 0, 
             g*(1-sat), g*(1-sat)+sat, g*(1-sat), 0, 
@@ -377,6 +384,24 @@ void GeekGlassEngine::DrawGeekGlassPanel(ID2D1RenderTarget* pRT, const GeekGlass
         // Zero-Allocation Clipping Optimization: Instead of PushLayer, we render the final effect via an ImageBrush
         ComPtr<ID2D1Image> pFinalImage;
         m_scaleUpEffect->GetOutput(&pFinalImage);
+        if (liquid) {
+            const float s = dpiX / 96.0f;
+            const auto& pb = config.panelBounds;
+            const float shortSide = (std::min)(pb.right - pb.left, pb.bottom - pb.top);
+            LiquidGlassParams lens = {
+                { pb.left * s, pb.top * s, pb.right * s, pb.bottom * s },
+                { config.cornerRadius * s,
+                  (std::min)(g_config.GlassLensWidth, 0.5f * shortSide) * s,
+                  g_config.GlassRefraction, g_config.GlassDispersion },
+                { g_config.GlassVibrancy, config.opacity, 0.0f, 0.0f }
+            };
+            if (SUCCEEDED(SetLiquidGlassParams(m_liquidEffect.Get(), lens))) {
+                m_liquidEffect->SetInputEffect(0, m_scaleUpEffect.Get());
+                m_liquidEffect->SetInputEffect(1, m_cropEffect.Get());
+                pFinalImage.Reset();
+                m_liquidEffect->GetOutput(&pFinalImage);
+            }
+        }
         ComPtr<ID2D1ImageBrush> pImageBrush;
         
         D2D1_IMAGE_BRUSH_PROPERTIES imageBrushProps = D2D1::ImageBrushProperties(
@@ -470,6 +495,26 @@ void GeekGlassEngine::DrawGeekGlassToppings(ID2D1RenderTarget* pRT, const GeekGl
         innerRect.rect.right -= inset; innerRect.rect.bottom -= inset;
         
         pRT->DrawRoundedRectangle(innerRect, m_bevelBrush.Get(), 0.5f);
+    }
+
+    // 4. Liquid rim light: strongest at the upper left, weaker at the lower right.
+    if (g_config.GlassLiquid && g_config.GlassRimLight > 0.005f) {
+        const float k = g_config.GlassRimLight * config.opacity * (config.theme == ThemeMode::Light ? 1.0f : 0.8f);
+        const D2D1_GRADIENT_STOP rim[4] = {
+            { 0.00f, D2D1::ColorF(1, 1, 1, 0.90f) }, { 0.35f, D2D1::ColorF(1, 1, 1, 0.12f) },
+            { 0.70f, D2D1::ColorF(1, 1, 1, 0.08f) }, { 1.00f, D2D1::ColorF(1, 1, 1, 0.55f) } };
+        ComPtr<ID2D1GradientStopCollection> stops;
+        m_rimBrush.Reset();
+        if (SUCCEEDED(pRT->CreateGradientStopCollection(rim, 4, &stops)) &&
+            SUCCEEDED(pRT->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
+                D2D1::Point2F(config.panelBounds.left, config.panelBounds.top),
+                D2D1::Point2F(config.panelBounds.right, config.panelBounds.bottom)), stops.Get(), &m_rimBrush))) {
+            m_rimBrush->SetOpacity(k);
+            D2D1_ROUNDED_RECT edge = roundedRect;
+            edge.rect.left += 0.6f; edge.rect.top += 0.6f;
+            edge.rect.right -= 0.6f; edge.rect.bottom -= 0.6f;
+            pRT->DrawRoundedRectangle(edge, m_rimBrush.Get(), 1.2f);
+        }
     }
 
     // Final Restore

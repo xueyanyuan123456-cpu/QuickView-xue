@@ -1136,6 +1136,14 @@ struct AppConfig {
     float GlassMenusOpacity = 15.0f;       // Context Menus Level (0-100 %)
     int GlassVectorStrokeWeightIndex = 0;  // 0: Standard (1.5px), 1: Fine (1.0px)
 
+    // --- Liquid glass lens ---
+    bool GlassLiquid = true;               // Refraction + rim light
+    float GlassRefraction = 0.80f;         // 0..1
+    float GlassDispersion = 0.20f;         // 0..1
+    float GlassLensWidth = 24.0f;          // Rim lens band (4..64 px)
+    float GlassVibrancy = 1.35f;           // Saturation (1.0..2.0)
+    float GlassRimLight = 0.60f;           // 0..1
+
     // --- Backup for Glass Toggling ---
     float GlassBlurSigmaBackup = 3.0f;
     float GlassTintAlphaBackup = 0.65f;
@@ -1564,6 +1572,11 @@ struct AppConfig {
         GlassSpecularOpacity = (std::max)(0.0f, (std::min)(0.50f, GlassSpecularOpacity));
         GlassShadowOpacity = (std::max)(0.0f, (std::min)(1.0f, GlassShadowOpacity));
         GlassBlurSigma = (std::max)(1.0f, (std::min)(40.0f, GlassBlurSigma));
+        GlassRefraction = (std::max)(0.0f, (std::min)(1.0f, GlassRefraction));
+        GlassDispersion = (std::max)(0.0f, (std::min)(1.0f, GlassDispersion));
+        GlassLensWidth = (std::max)(4.0f, (std::min)(64.0f, GlassLensWidth));
+        GlassVibrancy = (std::max)(1.0f, (std::min)(2.0f, GlassVibrancy));
+        GlassRimLight = (std::max)(0.0f, (std::min)(1.0f, GlassRimLight));
     }
 
     /// <summary>

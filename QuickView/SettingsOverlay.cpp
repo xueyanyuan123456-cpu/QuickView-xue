@@ -2585,6 +2585,50 @@ void SettingsOverlay::BuildThemeTab(SettingsTab& tabTheme) {
     itemAnimations.onChange = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { SaveConfig(); };
     tabTheme.items.push_back(std::move(itemAnimations));
     
+    // --- Liquid Glass lens ---
+    AddHeader(tabTheme, QvTr(L"Liquid Glass", L"\u6db2\u6001\u73bb\u7483", L"\u6db2\u614b\u73bb\u7483"));
+    {
+        SettingsItem it{ QvTr(L"Liquid Glass Effect", L"\u542f\u7528\u6db2\u6001\u73bb\u7483", L"\u555f\u7528\u6db2\u614b\u73bb\u7483"), OptionType::Toggle, &g_config.GlassLiquid };
+        it.onChange = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(); };
+        it.isDisabled = !g_config.EnableGeekGlass;
+        tabTheme.items.push_back(std::move(it));
+    }
+    {
+        SettingsItem it{ QvTr(L"Refraction", L"\u8fb9\u7f18\u6298\u5c04\u5f3a\u5ea6", L"\u908a\u7de3\u6298\u5c04\u5f37\u5ea6"), OptionType::Slider, nullptr, &g_config.GlassRefraction };
+        it.minVal = 0.0f; it.maxVal = 1.0f; it.displayFormat = L"%.0f %%";
+        it.onLiveUpdate = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(false); };
+        it.isDisabled = !g_config.EnableGeekGlass;
+        tabTheme.items.push_back(std::move(it));
+    }
+    {
+        SettingsItem it{ QvTr(L"Dispersion", L"\u8272\u6563\u5f3a\u5ea6", L"\u8272\u6563\u5f37\u5ea6"), OptionType::Slider, nullptr, &g_config.GlassDispersion };
+        it.minVal = 0.0f; it.maxVal = 1.0f; it.displayFormat = L"%.0f %%";
+        it.onLiveUpdate = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(false); };
+        it.isDisabled = !g_config.EnableGeekGlass;
+        tabTheme.items.push_back(std::move(it));
+    }
+    {
+        SettingsItem it{ QvTr(L"Lens Width", L"\u900f\u955c\u8fb9\u7f18\u5bbd\u5ea6", L"\u900f\u93e1\u908a\u7de3\u5bec\u5ea6"), OptionType::Slider, nullptr, &g_config.GlassLensWidth };
+        it.minVal = 4.0f; it.maxVal = 64.0f; it.displayFormat = L"%.0f px";
+        it.onLiveUpdate = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(false); };
+        it.isDisabled = !g_config.EnableGeekGlass;
+        tabTheme.items.push_back(std::move(it));
+    }
+    {
+        SettingsItem it{ QvTr(L"Vibrancy", L"\u8272\u5f69\u9c9c\u8273\u5ea6", L"\u8272\u5f69\u9bae\u8c54\u5ea6"), OptionType::Slider, nullptr, &g_config.GlassVibrancy };
+        it.minVal = 1.0f; it.maxVal = 2.0f; it.displayFormat = L"%.2f x";
+        it.onLiveUpdate = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(false); };
+        it.isDisabled = !g_config.EnableGeekGlass;
+        tabTheme.items.push_back(std::move(it));
+    }
+    {
+        SettingsItem it{ QvTr(L"Rim Light", L"\u8fb9\u7f18\u9ad8\u5149", L"\u908a\u7de3\u9ad8\u5149"), OptionType::Slider, nullptr, &g_config.GlassRimLight };
+        it.minVal = 0.0f; it.maxVal = 1.0f; it.displayFormat = L"%.0f %%";
+        it.onLiveUpdate = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(false); };
+        it.isDisabled = !g_config.EnableGeekGlass;
+        tabTheme.items.push_back(std::move(it));
+    }
+
     // --- Core Material Parameters ---
     AddHeader(tabTheme, AppStrings::g.Settings_Header_CoreMaterial);
     SettingsItem itemContextMenuBackdrop = { AppStrings::g.Settings_Label_ContextMenuBackdrop, OptionType::Segment, nullptr, nullptr, BindEnum(&g_config.MenuBackdropStyle), nullptr, 0, 0, {L"Acrylic", L"Mica", L"Mica Alt"} };

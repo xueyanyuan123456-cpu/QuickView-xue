@@ -77,6 +77,7 @@ set(QUICKVIEW_SOURCES
     QuickView/pch.cpp
     QuickView/AppStrings.cpp
     QuickView/GeekGlass.cpp
+    QuickView/LiquidGlassEffect.cpp
     QuickView/GeekContextMenu.cpp
     QuickView/GeekIconLibrary.cpp
     QuickView/GeekIconRenderer.cpp

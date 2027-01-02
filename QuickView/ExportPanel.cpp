@@ -1418,7 +1418,7 @@ void ExportPanel::Render(ID2D1DeviceContext* dc, float width, float height, IDWr
         
         geekGlass.DrawGeekGlassPanel(dc, config);
 
-        float masterOpacity = g_config.GlassModalsOpacity / 100.0f;
+        float masterOpacity = g_config.GlassFill(g_config.GlassModalsOpacity / 100.0f);
         ComPtr<ID2D1SolidColorBrush> materialBrush;
         D2D1_COLOR_F fillerColor = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, 1.0f) : D2D1::ColorF(0.08f, 0.08f, 0.10f, 1.0f);
         dc->CreateSolidColorBrush(fillerColor, &materialBrush);
@@ -1431,7 +1431,7 @@ void ExportPanel::Render(ID2D1DeviceContext* dc, float width, float height, IDWr
     } else {
         ComPtr<ID2D1SolidColorBrush> pBgBrush;
         D2D1_COLOR_F bgClr = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, 1.0f) : D2D1::ColorF(0.08f, 0.08f, 0.10f, 1.0f);
-        dc->CreateSolidColorBrush(D2D1::ColorF(bgClr.r, bgClr.g, bgClr.b, g_config.GlassModalsOpacity / 100.0f), &pBgBrush);
+        dc->CreateSolidColorBrush(D2D1::ColorF(bgClr.r, bgClr.g, bgClr.b, g_config.GlassFill(g_config.GlassModalsOpacity / 100.0f)), &pBgBrush);
         dc->FillRoundedRectangle(D2D1::RoundedRect(m_panelRect, 10.0f * s, 10.0f * s), pBgBrush.Get());
     }
 

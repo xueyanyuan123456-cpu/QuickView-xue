@@ -1500,7 +1500,7 @@ void UIRenderer::DrawOSD(ID2D1DeviceContext* dc, HWND hwnd) {
                     ComPtr<ID2D1SolidColorBrush> boosterBrush;
                     bool isLight = (config.theme == QuickView::UI::GeekGlass::ThemeMode::Light);
                     D2D1_COLOR_F fillerBase = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, 1.0f) : D2D1::ColorF(0.08f, 0.08f, 0.10f, 1.0f);
-                    float baseAlpha = (g_config.GlassOsdOpacity / 100.0f);
+                    float baseAlpha = g_config.GlassFill(g_config.GlassOsdOpacity / 100.0f);
                     D2D1_COLOR_F boosterColor = D2D1::ColorF(fillerBase.r, fillerBase.g, fillerBase.b, baseAlpha);
                     dc->CreateSolidColorBrush(boosterColor, &boosterBrush);
                     dc->FillRoundedRectangle(D2D1::RoundedRect(r, pillRadius, pillRadius), boosterBrush.Get());
@@ -1606,7 +1606,7 @@ void UIRenderer::DrawOSD(ID2D1DeviceContext* dc, HWND hwnd) {
             ComPtr<ID2D1SolidColorBrush> boosterBrush;
             bool isLight = (config.theme == QuickView::UI::GeekGlass::ThemeMode::Light);
             D2D1_COLOR_F fillerBase = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, 1.0f) : D2D1::ColorF(0.08f, 0.08f, 0.10f, 1.0f);
-            float baseAlpha = (g_config.GlassOsdOpacity / 100.0f);
+            float baseAlpha = g_config.GlassFill(g_config.GlassOsdOpacity / 100.0f);
             D2D1_COLOR_F boosterColor = D2D1::ColorF(fillerBase.r, fillerBase.g, fillerBase.b, baseAlpha);
             dc->CreateSolidColorBrush(boosterColor, &boosterBrush);
             dc->FillRoundedRectangle(D2D1::RoundedRect(bgRect, pillRadius, pillRadius), boosterBrush.Get());
@@ -1954,7 +1954,7 @@ void UIRenderer::DrawWindowControls(ID2D1DeviceContext* dc, HWND hwnd) {
 
         // [Material Boost] Consistency with Toolbar
         if (g_config.EnableGeekGlass) {
-            float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+            float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
             D2D1_COLOR_F fillerColor = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, 1.0f) : D2D1::ColorF(0.08f, 0.08f, 0.10f, 1.0f);
             ComPtr<ID2D1SolidColorBrush> boosterBrush;
             dc->CreateSolidColorBrush(D2D1::ColorF(fillerColor.r, fillerColor.g, fillerColor.b, masterOpacity), &boosterBrush);
@@ -1965,7 +1965,7 @@ void UIRenderer::DrawWindowControls(ID2D1DeviceContext* dc, HWND hwnd) {
         }
     } else {
         ComPtr<ID2D1SolidColorBrush> bgBrush;
-        float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+        float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
         D2D1_COLOR_F fallbackBg = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, masterOpacity) : D2D1::ColorF(0.08f, 0.08f, 0.10f, masterOpacity);
         dc->CreateSolidColorBrush(fallbackBg, &bgBrush);
         dc->FillRoundedRectangle(D2D1::RoundedRect(capsuleRect, cornerRadius, cornerRadius), bgBrush.Get());
@@ -4346,7 +4346,7 @@ void UIRenderer::DrawCompactInfo(ID2D1DeviceContext* dc) {
 
     // [Material Boost] Consistency
     if (g_config.EnableGeekGlass) {
-        float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+        float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
         ComPtr<ID2D1SolidColorBrush> materialBrush;
         
         bool isLight = IsLightThemeActive();
@@ -4678,7 +4678,7 @@ void UIRenderer::DrawInfoPanel(ID2D1DeviceContext* dc) {
 
     // [Material Boost] Consistency
     if (g_config.EnableGeekGlass) {
-        float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+        float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
         ComPtr<ID2D1SolidColorBrush> materialBrush;
         
         // Theme-aware Material Filler (Ensures consistency and kills undesired transparency)
@@ -4803,7 +4803,7 @@ void UIRenderer::DrawNavIndicators(ID2D1DeviceContext* dc) {
     float margin = 32.0f * s;
 
     bool isLight = IsLightThemeActive();
-    float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+    float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
 
     ComPtr<ID2D1SolidColorBrush> brushArrow;
     D2D1_COLOR_F arrowColor = isLight ? D2D1::ColorF(0.12f, 0.12f, 0.14f, 0.95f) : D2D1::ColorF(0.98f, 0.98f, 0.98f, 0.95f);
@@ -5350,7 +5350,7 @@ void UIRenderer::DrawCompareInfoHUD(ID2D1DeviceContext* dc) {
             m_geekGlass.DrawGeekGlassPanel(dc, glassConfig);
 
             if (g_config.EnableGeekGlass) {
-                float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+                float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
                 ComPtr<ID2D1SolidColorBrush> materialBrush;
                 
                 bool isLight = IsLightThemeActive();
@@ -5705,7 +5705,7 @@ void UIRenderer::DrawCompareInfoHUD(ID2D1DeviceContext* dc) {
         geekGlass.DrawGeekGlassPanel(dc, config);
         
         // --- [Geek Upgrade] Restore Material Filler & Toppings for HUD Consistency ---
-        float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+        float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
         ComPtr<ID2D1SolidColorBrush> materialBrush;
         bool isLight = IsLightThemeActive();
         D2D1_COLOR_F fillerColor = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, 1.0f) : D2D1::ColorF(0.08f, 0.08f, 0.10f, 1.0f);

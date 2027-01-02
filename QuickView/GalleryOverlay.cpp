@@ -662,7 +662,7 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         // Material Boost Fill - only if GeekGlass is enabled (matches InfoPanel and Toolbar)
         if (g_config.EnableGeekGlass) {
             m_brushBg->SetColor(bgClr);
-            m_brushBg->SetOpacity(glassConfig.opacity);
+            m_brushBg->SetOpacity(g_config.GlassFill(glassConfig.opacity));
             pDC->FillRectangle(panelRect, m_brushBg.Get());
             
             m_geekGlass.DrawGeekGlassToppings(pDC, glassConfig);

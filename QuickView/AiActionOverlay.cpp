@@ -967,7 +967,7 @@ void AiActionOverlay::Render(ID2D1DeviceContext* dc, float winW, float winH) {
         m_geekGlass.DrawGeekGlassPanel(dc, config);
 
         if (g_config.EnableGeekGlass) {
-            float masterOpacity = g_config.GlassModalsOpacity / 100.0f;
+            float masterOpacity = g_config.GlassFill(g_config.GlassModalsOpacity / 100.0f);
             D2D1_COLOR_F fillerColor = isLight ? D2D1::ColorF(0.95f, 0.95f, 0.97f, 1.0f) : D2D1::ColorF(0.08f, 0.08f, 0.10f, 1.0f);
             m_brushBg->SetColor(fillerColor);
             m_brushBg->SetOpacity(masterOpacity);

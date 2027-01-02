@@ -2628,6 +2628,13 @@ void SettingsOverlay::BuildThemeTab(SettingsTab& tabTheme) {
         it.isDisabled = !g_config.EnableGeekGlass;
         tabTheme.items.push_back(std::move(it));
     }
+    {
+        SettingsItem it{ QvTr(L"Base Color Kept", L"\u5e95\u8272\u4fdd\u7559", L"\u5e95\u8272\u4fdd\u7559"), OptionType::Slider, nullptr, &g_config.GlassLiquidTint };
+        it.minVal = 0.0f; it.maxVal = 1.0f; it.displayFormat = L"%.0f %%";
+        it.onLiveUpdate = []([[maybe_unused]] SettingsOverlay* overlay, [[maybe_unused]] SettingsItem* item) { overlay->OnGlassMaterialChanged(false); };
+        it.isDisabled = !g_config.EnableGeekGlass;
+        tabTheme.items.push_back(std::move(it));
+    }
 
     // --- Core Material Parameters ---
     AddHeader(tabTheme, AppStrings::g.Settings_Header_CoreMaterial);
@@ -6036,7 +6043,7 @@ void SettingsOverlay::Render(ID2D1DeviceContext* pRT, float winW, float winH) {
             pRT->CreateSolidColorBrush(fillerColor, &materialBrush);
             
             if (materialBrush) {
-                materialBrush->SetOpacity(config.opacity); // Use global Modal opacity
+                materialBrush->SetOpacity(g_config.GlassFill(config.opacity)); // Use global Modal opacity
                 // [Fix] Scaled Radius to match GeekGlass properly
                 pRT->FillRoundedRectangle(D2D1::RoundedRect(hudRect, config.cornerRadius, config.cornerRadius), materialBrush.Get());
             }
@@ -6084,7 +6091,7 @@ void SettingsOverlay::Render(ID2D1DeviceContext* pRT, float winW, float winH) {
         D2D1_RECT_F sidebarRect = D2D1::RectF(hudX, hudY, hudX + sidebarW, hudY + hudH);
         D2D1_RECT_F contentRect = D2D1::RectF(hudX + sidebarW, hudY, hudX + hudW, hudY + hudH);
 
-        float masterOpacity = g_config.GlassModalsOpacity / 100.0f;
+        float masterOpacity = g_config.GlassFill(g_config.GlassModalsOpacity / 100.0f);
         float sbAlpha = (std::min)(1.0f, masterOpacity + 0.15f);
         float ctAlpha = masterOpacity;
 

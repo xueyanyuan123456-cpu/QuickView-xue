@@ -1138,11 +1138,13 @@ struct AppConfig {
 
     // --- Liquid glass lens ---
     bool GlassLiquid = true;               // Refraction + rim light
-    float GlassRefraction = 0.80f;         // 0..1
+    float GlassRefraction = 1.00f;         // 0..1
     float GlassDispersion = 0.20f;         // 0..1
-    float GlassLensWidth = 24.0f;          // Rim lens band (4..64 px)
+    float GlassLensWidth = 40.0f;          // Rim lens band (4..64 px)
     float GlassVibrancy = 1.35f;           // Saturation (1.0..2.0)
-    float GlassRimLight = 0.60f;           // 0..1
+    float GlassRimLight = 0.75f;           // 0..1
+    float GlassLiquidTint = 0.25f;         // Share of tint/filler kept over the lens (0..1)
+    float GlassFill(float alpha) const { return (GlassLiquid && EnableGeekGlass) ? alpha * GlassLiquidTint : alpha; }
 
     // --- Backup for Glass Toggling ---
     float GlassBlurSigmaBackup = 3.0f;
@@ -1577,6 +1579,7 @@ struct AppConfig {
         GlassLensWidth = (std::max)(4.0f, (std::min)(64.0f, GlassLensWidth));
         GlassVibrancy = (std::max)(1.0f, (std::min)(2.0f, GlassVibrancy));
         GlassRimLight = (std::max)(0.0f, (std::min)(1.0f, GlassRimLight));
+        GlassLiquidTint = (std::max)(0.0f, (std::min)(1.0f, GlassLiquidTint));
     }
 
     /// <summary>

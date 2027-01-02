@@ -424,7 +424,10 @@ void GeekGlassEngine::DrawGeekGlassPanel(ID2D1RenderTarget* pRT, const GeekGlass
         // [UX Fix] Draw tint overlay on top of blurred background only for successful blur rendering.
         // This avoids double tint overlay fill in flicker fallback mode.
         if (m_baseTintBrush) {
+            const float tint = m_baseTintBrush->GetOpacity();
+            m_baseTintBrush->SetOpacity(g_config.GlassFill(tint));
             pRT->FillRoundedRectangle(roundedRect, m_baseTintBrush.Get());
+            m_baseTintBrush->SetOpacity(tint);
         }
 
         // Nano-Grain (Micro-Texture)

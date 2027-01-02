@@ -720,7 +720,7 @@ void Toolbar::Render(ID2D1RenderTarget *pRT) {
 
         // [Material Boost] Consistency
         if (g_config.EnableGeekGlass) {
-            float masterOpacity = g_config.GlassPanelsOpacity / 100.0f;
+            float masterOpacity = g_config.GlassFill(g_config.GlassPanelsOpacity / 100.0f);
             
             // Theme-aware Material Filler
             bool isLight = IsLightThemeActive();

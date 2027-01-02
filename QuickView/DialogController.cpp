@@ -111,7 +111,7 @@ void DialogController::Render(ID2D1DeviceContext* context, IDWriteFactory* dwrit
         geekGlass.DrawGeekGlassPanel(context, config);
 
         // [Material Boost] Consistency for Dialog Density (Input dialogs use 100% opaque solid background to ensure readability)
-        float masterOpacity = m_context.Dialog.HasInput ? 1.0f : (g_config.GlassModalsOpacity / 100.0f);
+        float masterOpacity = m_context.Dialog.HasInput ? 1.0f : g_config.GlassFill(g_config.GlassModalsOpacity / 100.0f);
         D2D1_COLOR_F fillerColor = isLight ? D2D1::ColorF(0.97f, 0.97f, 0.98f, 1.0f) : D2D1::ColorF(0.11f, 0.11f, 0.13f, 1.0f);
         pBrush->SetColor(fillerColor);
         pBrush->SetOpacity(masterOpacity);

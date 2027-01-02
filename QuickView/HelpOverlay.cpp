@@ -175,7 +175,7 @@ void HelpOverlay::Render(ID2D1RenderTarget* pRT, float winW, float winH) {
 
         // [Material Boost] Consistency
         if (g_config.EnableGeekGlass) {
-            float masterOpacity = g_config.GlassModalsOpacity / 100.0f;
+            float masterOpacity = g_config.GlassFill(g_config.GlassModalsOpacity / 100.0f);
             
             // Theme-aware Material Filler
             bool isLight = IsLightThemeActive();

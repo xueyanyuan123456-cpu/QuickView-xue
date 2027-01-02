@@ -5367,6 +5367,7 @@ void FlushConfigSnapshotToDiskLocked(
     sec.AddFloat(L"GlassLensWidth", cfg.GlassLensWidth);
     sec.AddFloat(L"GlassVibrancy", cfg.GlassVibrancy);
     sec.AddFloat(L"GlassRimLight", cfg.GlassRimLight);
+    sec.AddFloat(L"GlassLiquidTint", cfg.GlassLiquidTint);
     sec.AddFloat(L"GlassCustomTintR", cfg.GlassCustomTintR);
     sec.AddFloat(L"GlassCustomTintG", cfg.GlassCustomTintG);
     sec.AddFloat(L"GlassCustomTintB", cfg.GlassCustomTintB);
@@ -5960,11 +5961,12 @@ void LoadConfig() {
         { L"Theme",    L"CustomTextR",                &AppConfig::ThemeCustomTextR,           L"1.0",   1.0f,  0.0f },
         { L"Theme",    L"CustomTextG",                &AppConfig::ThemeCustomTextG,           L"1.0",   1.0f,  0.0f },
         { L"Theme",    L"CustomTextB",                &AppConfig::ThemeCustomTextB,           L"1.0",   1.0f,  0.0f },
-        { L"GeekGlass",L"GlassRefraction", &AppConfig::GlassRefraction, L"0.80", 1.0f, 0.0f },
+        { L"GeekGlass",L"GlassRefraction", &AppConfig::GlassRefraction, L"1.00", 1.0f, 0.0f },
         { L"GeekGlass",L"GlassDispersion", &AppConfig::GlassDispersion, L"0.20", 1.0f, 0.0f },
-        { L"GeekGlass",L"GlassLensWidth", &AppConfig::GlassLensWidth, L"24.0", 1.0f, 0.0f },
+        { L"GeekGlass",L"GlassLensWidth", &AppConfig::GlassLensWidth, L"40.0", 1.0f, 0.0f },
         { L"GeekGlass",L"GlassVibrancy", &AppConfig::GlassVibrancy, L"1.35", 1.0f, 0.0f },
-        { L"GeekGlass",L"GlassRimLight", &AppConfig::GlassRimLight, L"0.60", 1.0f, 0.0f },
+        { L"GeekGlass",L"GlassRimLight", &AppConfig::GlassRimLight, L"0.75", 1.0f, 0.0f },
+        { L"GeekGlass",L"GlassLiquidTint", &AppConfig::GlassLiquidTint, L"0.25", 1.0f, 0.0f },
         { L"GeekGlass",L"GlassBlurSigma",             &AppConfig::GlassBlurSigma,             L"25.0",  1.0f,  0.0f },
         { L"GeekGlass",L"GlassTintAlpha",             &AppConfig::GlassTintAlpha,             L"0.65",  1.0f,  0.0f },
         { L"GeekGlass",L"GlassSpecularOpacity",       &AppConfig::GlassSpecularOpacity,       L"0.15",  1.0f,  0.0f },

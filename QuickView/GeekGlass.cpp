@@ -358,11 +358,11 @@ void GeekGlassEngine::DrawGeekGlassPanel(ID2D1RenderTarget* pRT, const GeekGlass
         m_blurEffect->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, effectiveSigma * downscale); // Absolute radius in screen-space
 
         // [Jewelry-grade Saturation Boost]
-        float sat = 1.35f; float r = 0.2126f; float g = 0.7152f; float b = 0.0722f;
+        float sat = 1.35f; float lumR = 0.2126f; float lumG = 0.7152f; float lumB = 0.0722f;
         D2D1_MATRIX_5X4_F satM = D2D1::Matrix5x4F(
-            r*(1-sat)+sat, r*(1-sat), r*(1-sat), 0, 
-            g*(1-sat), g*(1-sat)+sat, g*(1-sat), 0, 
-            b*(1-sat), b*(1-sat), b*(1-sat)+sat, 0, 
+            lumR*(1-sat)+sat, lumR*(1-sat), lumR*(1-sat), 0, 
+            lumG*(1-sat), lumG*(1-sat)+sat, lumG*(1-sat), 0, 
+            lumB*(1-sat), lumB*(1-sat), lumB*(1-sat)+sat, 0, 
             0, 0, 0, config.opacity, // [Fix] Respect master opacity slider
             0, 0, 0, 0
         );

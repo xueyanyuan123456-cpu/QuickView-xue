@@ -365,7 +365,7 @@ void GeekGlassEngine::DrawGeekGlassPanel(ID2D1RenderTarget* pRT, const GeekGlass
 
         // [Jewelry-grade Saturation Boost]
         const bool liquid = g_config.GlassLiquid && m_liquidEffect;
-        float sat = liquid ? 1.0f : 1.35f; // the lens shader applies vibrancy itself float r = 0.2126f; float g = 0.7152f; float b = 0.0722f;
+        float sat = liquid ? 1.0f : 1.35f; /* the lens shader applies vibrancy itself */ float r = 0.2126f; float g = 0.7152f; float b = 0.0722f;
         D2D1_MATRIX_5X4_F satM = D2D1::Matrix5x4F(
             r*(1-sat)+sat, r*(1-sat), r*(1-sat), 0, 
             g*(1-sat), g*(1-sat)+sat, g*(1-sat), 0, 

@@ -774,7 +774,6 @@ bool UIRenderer::RenderAll(HWND hwnd, float deltaTime) {
             m_compEngine->EndLayerUpdate(UILayer::Static);
             { extern float g_favPendX,g_favPendY,g_favPendSz; extern bool g_favPendFav,g_favPendAnim,g_favPendShow; extern D2D1_COLOR_F g_favPendAccent;
               if (g_favPendShow) m_compEngine->SetFavButton(g_favPendX,g_favPendY,g_favPendSz,g_favPendFav,g_favPendAnim,g_favPendAccent);
-              else m_compEngine->HideFavButton();
               else m_compEngine->HideFavButton(); }
             m_isStaticDirty = false;
             rendered = true;

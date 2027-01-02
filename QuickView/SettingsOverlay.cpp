@@ -5999,12 +5999,6 @@ void SettingsOverlay::Render(ID2D1DeviceContext* pRT, float winW, float winH) {
         m_windowHeight = size.height;
     }
 
-    // 1. Draw Dimmer (Semi-transparent overlay over entire window)
-    if (g_config.EnableAmbientDimmer) {
-        D2D1_RECT_F dimmerRect = D2D1::RectF(0, 0, m_windowWidth, m_windowHeight);
-        pRT->FillRectangle(dimmerRect, m_brushBg.Get()); // 0.4 Alpha Black
-    }
-
     // 2. Calculate HUD Panel Position (Centered)
     float hudX = (m_windowWidth - hudW) / 2.0f;
     float hudY = (m_windowHeight - hudH) / 2.0f;

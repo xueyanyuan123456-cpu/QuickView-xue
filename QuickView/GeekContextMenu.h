@@ -13,6 +13,8 @@
 #include "pch.h"
 #include "GeekIconLibrary.h"
 #include "GeekGlass.h"
+#include "LiquidGlassEffect.h"
+#include "LiquidMotion.h"
 #include <d2d1_1.h>
 #include <dwrite.h>
 #include <dwmapi.h>
@@ -293,6 +295,18 @@ private:
     float m_maxBodyH = 0.0f;
     float m_totalBodyH = 0.0f;
     LinearWideStringPool m_stringCache;
+
+    // Liquid glass: the window is larger than the menu by m_pad pixels so the
+    // morph has room, and refracts a snapshot of the screen taken before it shows.
+    int m_pad = 0;
+    std::vector<uint32_t> m_snapshot;
+    SIZE m_snapshotSize{};
+    ComPtr<ID2D1Bitmap1> m_backdrop;
+    QuickView::UI::GeekGlass::LiquidPainter m_painter;
+    void PrepareLiquid(int x, int y, SIZE menuSize);
+    bool UploadSnapshot();
+    RECT MenuRect() const;
+    POINT ToMenu(POINT screenPt) const;
 
     // --- Static ---
     static std::unique_ptr<GeekContextMenu> s_root;

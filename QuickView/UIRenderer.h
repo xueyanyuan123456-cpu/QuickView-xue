@@ -1,4 +1,6 @@
 #pragma once
+#include "LiquidGlassEffect.h"
+#include "LiquidMotion.h"
 #include "pch.h"
 #include <string>
 #include <cwchar>
@@ -226,6 +228,10 @@ private:
     };
 
     // Layered rendering methods
+    bool DrawLiquidFavorite(ID2D1DeviceContext* dc, float cx, float cy, float size, bool fav, bool start, D2D1_COLOR_F accent);
+    QuickView::UI::GeekGlass::LiquidPainter m_favPainter;
+    ULONGLONG m_favStart = 0;
+    bool m_favAnimating = false;
     void RenderStaticLayer(ID2D1DeviceContext* dc, HWND hwnd);
     void RenderDynamicLayer(ID2D1DeviceContext* dc, HWND hwnd);
     void RenderGalleryLayer(ID2D1DeviceContext* dc);

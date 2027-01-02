@@ -1264,16 +1264,56 @@ void GalleryOverlay::Render(ID2D1DeviceContext *pDC, const D2D1_SIZE_F &size,
         D2D1_COLOR_F barBgClr = isLight
             ? D2D1::ColorF(0.96f, 0.96f, 0.98f, 0.88f)
             : D2D1::ColorF(0.06f, 0.06f, 0.08f, 0.88f);
-        m_brushBg->SetColor(barBgClr);
-        m_brushBg->SetOpacity(barAlpha * m_transitionProgress);
-        pDC->FillRectangle(barRect, m_brushBg.Get());
+        bool glassBar = false;
+        if (g_config.EnableGeekGlass && g_config.GlassLiquid) {
+            // Refract the thumbnails themselves: copy what is already under the bar.
+            float dpiX = 96, dpiY = 96;
+            pDC->GetDpi(&dpiX, &dpiY);
+            const float k = dpiX / 96.0f;
+            D2D1_MATRIX_3X2_F m;
+            pDC->GetTransform(&m);
+            pDC->PopAxisAlignedClip();
+            ComPtr<ID2D1Image> targetImage;
+            pDC->GetTarget(&targetImage);
+            ComPtr<ID2D1Bitmap1> targetBitmap, under;
+            if (targetImage && SUCCEEDED(targetImage.As(&targetBitmap))) {
+                const D2D1_SIZE_U full = targetBitmap->GetPixelSize();
+                const UINT32 x = static_cast<UINT32>((std::max)(0.0f, (barRect.left + m._31) * k));
+                const UINT32 y = static_cast<UINT32>((std::max)(0.0f, (barRect.top + m._32) * k));
+                const UINT32 w = x < full.width ? (std::min)(full.width - x, static_cast<UINT32>((barRect.right - barRect.left) * k)) : 0;
+                const UINT32 h = y < full.height ? (std::min)(full.height - y, static_cast<UINT32>((barRect.bottom - barRect.top) * k)) : 0;
+                const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, targetBitmap->GetPixelFormat(), dpiX, dpiY);
+                const D2D1_RECT_U from = D2D1::RectU(x, y, x + w, y + h);
+                if (w && h && SUCCEEDED(pDC->CreateBitmap(D2D1::SizeU(w, h), nullptr, 0, props, &under)) &&
+                    SUCCEEDED(under->CopyFromRenderTarget(nullptr, pDC, &from))) {
+                    static QuickView::UI::GeekGlass::LiquidPainter painter;
+                    QuickView::UI::GeekGlass::LiquidShape shape;
+                    shape.rect = D2D1::RectF(barRect.left + 6 * scale, barRect.top + 4 * scale,
+                                             barRect.right - 6 * scale, barRect.bottom - 4 * scale);
+                    shape.radius = 18.0f * scale;
+                    const float keep = std::clamp(0.2f + 0.6f * g_config.GlassLiquidTint, 0.0f, 0.95f);
+                    shape.tint = isLight ? D2D1::ColorF(0.96f, 0.96f, 0.98f, keep) : D2D1::ColorF(0.06f, 0.06f, 0.08f, keep);
+                    shape.opacity = barAlpha * m_transitionProgress;
+                    shape.refraction = g_config.GlassRefraction; shape.dispersion = g_config.GlassDispersion;
+                    shape.lens = 22.0f * scale; shape.vibrancy = g_config.GlassVibrancy;
+                    shape.rim = g_config.GlassRimLight; shape.blur = 5.0f;
+                    glassBar = painter.Draw(pDC, under.Get(), D2D1::Matrix3x2F::Translation(barRect.left, barRect.top), shape);
+                }
+            }
+            pDC->PushAxisAlignedClip(panelRect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        }
+        if (!glassBar) {
+            m_brushBg->SetColor(barBgClr);
+            m_brushBg->SetOpacity(barAlpha * m_transitionProgress);
+            pDC->FillRectangle(barRect, m_brushBg.Get());
+        }
         
         // Top separator line
         D2D1_COLOR_F sepClr = isLight
             ? D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.06f)
             : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.08f);
         m_brushOverlay->SetColor(sepClr);
-        m_brushOverlay->SetOpacity(barAlpha * m_transitionProgress);
+        m_brushOverlay->SetOpacity(glassBar ? 0.0f : barAlpha * m_transitionProgress);
         pDC->DrawLine(D2D1::Point2F(0.0f, barY), D2D1::Point2F(size.width, barY), m_brushOverlay.Get(), 1.0f);
         
         float barCenterY = barY + barH / 2.0f;

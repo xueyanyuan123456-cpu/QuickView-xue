@@ -393,7 +393,8 @@ void GeekGlassEngine::DrawGeekGlassPanel(ID2D1RenderTarget* pRT, const GeekGlass
                 { config.cornerRadius * s,
                   (std::min)(g_config.GlassLensWidth, 0.5f * shortSide) * s,
                   g_config.GlassRefraction, g_config.GlassDispersion },
-                { g_config.GlassVibrancy, config.opacity, 0.0f, 0.0f }
+                { g_config.GlassVibrancy, config.opacity, 0.0f, 0.0f },
+                {}, {}, {}
             };
             if (SUCCEEDED(SetLiquidGlassParams(m_liquidEffect.Get(), lens))) {
                 m_liquidEffect->SetInputEffect(0, m_scaleUpEffect.Get());

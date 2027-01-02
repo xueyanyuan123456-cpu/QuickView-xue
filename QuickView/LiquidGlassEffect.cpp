@@ -17,13 +17,23 @@ Texture2D blurred : register(t0);
 Texture2D sharp : register(t1);
 SamplerState s0 : register(s0);
 SamplerState s1 : register(s1);
-cbuffer C : register(b0) { float4 rect; float4 shape; float4 look; };
+cbuffer C : register(b0) { float4 rect; float4 shape; float4 look; float4 src; float4 morph; float4 tint; };
 
-float sdf(float2 p) {
-    float2 h = 0.5 * (rect.zw - rect.xy);
-    float r = min(shape.x, min(h.x, h.y));
-    float2 q = abs(p - (rect.xy + h)) - h + r;
+float box(float2 p, float4 b, float radius) {
+    float2 h = 0.5 * (b.zw - b.xy);
+    float r = min(radius, min(h.x, h.y));
+    float2 q = abs(p - (b.xy + h)) - h + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+// Smooth minimum of two boxes: the neck forms and breaks by itself.
+float sdf(float2 p) {
+    float a = box(p, rect, shape.x);
+    if (morph.z < 0.5 || src.z - src.x < 0.5) return a;
+    float b = box(p, src, morph.x);
+    float k = morph.y * 1.6;
+    if (k < 0.01) return min(a, b);
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
 }
 
 float4 main(float4 pos : SV_POSITION, float4 scene : SCENE_POSITION,
@@ -44,7 +54,7 @@ float4 main(float4 pos : SV_POSITION, float4 scene : SCENE_POSITION,
     float2 off[3] = { bend + spread, bend, bend - spread };
     float4 c[3];
     [unroll] for (int i = 0; i < 3; i++) {
-        float4 a = sharp.SampleLevel(s1, uv1.xy + off[i] * uv1.zw, 0) * look.y;
+        float4 a = sharp.SampleLevel(s1, uv1.xy + off[i] * uv1.zw, 0) * (morph.z < 0.5 ? look.y : 1.0);
         float4 b = blurred.SampleLevel(s0, uv0.xy + off[i] * uv0.zw, 0);
         c[i] = lerp(a, b, soft);
     }
@@ -53,7 +63,15 @@ float4 main(float4 pos : SV_POSITION, float4 scene : SCENE_POSITION,
     float l = dot(g, float3(0.2126, 0.7152, 0.0722));
     g = saturate(lerp(l.xxx, g, look.x));
     g *= 1.0 - 0.1 * e * e;
-    return float4(g * alpha, alpha);
+    if (morph.z < 0.5) return float4(g * alpha, alpha);
+    g = lerp(tint.rgb, g, saturate(alpha));
+    g = lerp(g, tint.rgb, morph.w);
+    float f = dot(n, float2(-0.6, -0.8));
+    float lit = 0.25 + 0.75 * pow(max(f, 0.0), 2) + 0.45 * pow(max(-f, 0.0), 2);
+    float rim = exp(-2.0 * (d + 0.8) * (d + 0.8));
+    g = saturate(g + lit * (0.75 * rim + 0.08 * e * e * e * e) * look.z);
+    float mask = saturate(0.5 - d) * look.y;
+    return float4(g * mask, mask);
 }
 )HLSL";
 
@@ -140,6 +158,7 @@ public:
     IFACEMETHODIMP MapOutputRectToInputRects(const D2D1_RECT_L*, D2D1_RECT_L* inputs, UINT32 count) const override {
         // Refraction reads inward from anywhere on the panel, so ask for all of it.
         D2D1_RECT_L panel = Panel();
+        panel.left -= 64; panel.top -= 64; panel.right += 64; panel.bottom += 64;
         for (UINT32 i = 0; i < count; ++i) inputs[i] = panel;
         return S_OK;
     }
@@ -156,8 +175,17 @@ public:
 
 private:
     D2D1_RECT_L Panel() const {
-        return D2D1_RECT_L{ static_cast<LONG>(floorf(m_params.rect[0])), static_cast<LONG>(floorf(m_params.rect[1])),
-                            static_cast<LONG>(ceilf(m_params.rect[2])), static_cast<LONG>(ceilf(m_params.rect[3])) };
+        float l = m_params.rect[0], t = m_params.rect[1], r = m_params.rect[2], b = m_params.rect[3];
+        if (m_params.morph[2] > 0.5f) {
+            if (m_params.src[2] - m_params.src[0] >= 0.5f) {
+                l = fminf(l, m_params.src[0]); t = fminf(t, m_params.src[1]);
+                r = fmaxf(r, m_params.src[2]); b = fmaxf(b, m_params.src[3]);
+            }
+            const float pad = m_params.morph[1] + 2.0f;
+            l -= pad; t -= pad; r += pad; b += pad;
+        }
+        return D2D1_RECT_L{ static_cast<LONG>(floorf(l)), static_cast<LONG>(floorf(t)),
+                            static_cast<LONG>(ceilf(r)), static_cast<LONG>(ceilf(b)) };
     }
     LONG m_refs = 1;
     LiquidGlassParams m_params{};
@@ -195,6 +223,39 @@ HRESULT CreateLiquidGlassEffect(ID2D1DeviceContext* context, ID2D1Effect** effec
 HRESULT SetLiquidGlassParams(ID2D1Effect* effect, const LiquidGlassParams& params) {
     return effect->SetValueByName(L"Params", D2D1_PROPERTY_TYPE_BLOB,
                                   reinterpret_cast<const BYTE*>(&params), sizeof(params));
+}
+
+bool LiquidPainter::Draw(ID2D1DeviceContext* dc, ID2D1Image* backdrop, const D2D1_MATRIX_3X2_F& place, const LiquidShape& s) {
+    if (!dc || !backdrop) return false;
+    Microsoft::WRL::ComPtr<ID2D1Device> device;
+    dc->GetDevice(&device);
+    if (device.Get() != m_device.Get() || !m_lens) {
+        m_device = device;
+        m_place.Reset(); m_blur.Reset(); m_lens.Reset();
+        if (FAILED(dc->CreateEffect(CLSID_D2D12DAffineTransform, &m_place)) ||
+            FAILED(dc->CreateEffect(CLSID_D2D1GaussianBlur, &m_blur)) ||
+            FAILED(CreateLiquidGlassEffect(dc, &m_lens))) { m_lens.Reset(); return false; }
+    }
+    float dpiX = 96, dpiY = 96;
+    dc->GetDpi(&dpiX, &dpiY);
+    const float k = dpiX / 96.0f;
+    m_place->SetInput(0, backdrop);
+    m_place->SetValue(D2D1_2DAFFINETRANSFORM_PROP_TRANSFORM_MATRIX, place);
+    m_blur->SetInputEffect(0, m_place.Get());
+    m_blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, s.blur);
+    m_blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_SOFT);
+    m_lens->SetInputEffect(0, m_blur.Get());
+    m_lens->SetInputEffect(1, m_place.Get());
+    const LiquidGlassParams p = {
+        { s.rect.left * k, s.rect.top * k, s.rect.right * k, s.rect.bottom * k },
+        { s.radius * k, s.lens * k, s.refraction, s.dispersion },
+        { s.vibrancy, s.opacity, s.rim, 0 },
+        { s.src.left * k, s.src.top * k, s.src.right * k, s.src.bottom * k },
+        { s.srcRadius * k, s.neck * k, 1.0f, s.tint.a },
+        { s.tint.r, s.tint.g, s.tint.b, 0 } };
+    if (FAILED(SetLiquidGlassParams(m_lens.Get(), p))) return false;
+    dc->DrawImage(m_lens.Get());
+    return true;
 }
 
 } // namespace QuickView::UI::GeekGlass

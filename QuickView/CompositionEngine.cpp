@@ -1600,11 +1600,6 @@ void CompositionEngine::SetWebViewProxyOpacity(float opacity) {
 }
 
 
-void CompositionEngine::HideFavButton() {
-    if (m_favVisual) m_favVisual->SetOpacity(0.0f);
-    if (m_favYellowVisual) m_favYellowVisual->SetOpacity(0.0f);
-    if (m_device) m_device->Commit();
-}
 // Star and ring as compositor visuals: every motion below runs in DWM at the
 // display refresh rate, with no redraws on the app thread.
 void CompositionEngine::SetFavButton(float cx, float cy, float size, bool favorited, bool animate, D2D1_COLOR_F) {
